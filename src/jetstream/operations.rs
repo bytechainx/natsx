@@ -11,7 +11,9 @@ use bytes::Bytes;
 
 use crate::error::{NatsError, NatsResult};
 use crate::pool::{NatsPool, PublishMessage};
-use crate::validation::{validate_consumer_name, validate_operation_timeout, validate_stream_name};
+use crate::validation::{
+    validate_consumer_name, validate_operation_timeout, validate_stream_name, validate_subject,
+};
 
 use super::{
     run_bounded_command, validate_stream_create, JetStream, JetStreamConsumer,
@@ -299,6 +301,48 @@ impl JetStream {
             handle.purge().await.map(|_| ()).map_err(|error| {
                 NatsError::backend(format!("jetstream purge_stream 失败: {error}"))
             })
+        })
+        .await
+    }
+
+    /// 按 subject 过滤并按 stream sequence 截断清空消息（前缀删除语义）。
+    ///
+    /// 只删除同时满足两个条件的消息：subject 匹配 `filter`（允许 `*` / `>`
+    /// 通配），且 stream 全局 sequence 严格小于 `sequence`。返回服务端
+    /// 实际清除的消息条数。
+    ///
+    /// 注意：`sequence` 是 **stream 全局** sequence 而非 per-subject 序号；
+    /// 在共享 stream 上，其他 subject 的消息不受影响，但同一 `filter`
+    /// 覆盖的历史消息会被一并清除。
+    ///
+    /// # Errors
+    ///
+    /// stream 名或 filter 非法、stream 不存在、purge 失败或超时时返回错误。
+    pub async fn purge_stream_prefix(
+        &self,
+        stream: &str,
+        filter: &str,
+        sequence: u64,
+    ) -> NatsResult<u64> {
+        validate_stream_name(stream)?;
+        validate_subject(filter)?;
+        let handle = run_bounded_command(self.operation_timeout, "get_stream", async {
+            self.context
+                .get_stream(stream)
+                .await
+                .map_err(|error| NatsError::backend(format!("jetstream get_stream 失败: {error}")))
+        })
+        .await?;
+        run_bounded_command(self.operation_timeout, "purge_stream_prefix", async {
+            handle
+                .purge()
+                .filter(filter)
+                .sequence(sequence)
+                .await
+                .map(|response| response.purged)
+                .map_err(|error| {
+                    NatsError::backend(format!("jetstream purge_stream_prefix 失败: {error}"))
+                })
         })
         .await
     }

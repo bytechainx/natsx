@@ -150,6 +150,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "JetStream::publish_batch_messages"),
     ("fn", "JetStream::publish_json"),
     ("fn", "JetStream::purge_stream"),
+    ("fn", "JetStream::purge_stream_prefix"),
     ("fn", "JetStream::with_operation_timeout"),
     ("type", "JetStreamConsumer"),
     ("fn", "JetStreamConsumer::info"),
@@ -821,6 +822,14 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         js2.publish_batch_json(&subject, &[serde_json::json!({"e2e": "batch"})])
             .await?;
         hit("fn", "JetStream::publish_batch_json");
+
+        // purge_stream_prefix：按 subject 过滤 + sequence 截断（sequence 取上限，
+        // 等价清空该 subject 的全部消息，验证过滤 purge 真实生效）
+        let purged = js2.purge_stream_prefix(&stream, &subject, u64::MAX).await?;
+        hit("fn", "JetStream::purge_stream_prefix");
+        assert!(purged > 0, "过滤 purge 应清除已发布消息");
+        let info = js2.get_stream(&stream).await?;
+        assert_eq!(info.messages, 0, "过滤 purge 后消息数应为 0");
 
         // purge_stream：清空消息（保留 stream）
         js2.purge_stream(&stream).await?;
