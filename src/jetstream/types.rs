@@ -21,6 +21,10 @@ pub struct StreamInfo {
     pub bytes: u64,
     /// 已配置的 consumer 数。
     pub consumers: usize,
+    /// stream 内最旧在册消息的全局 sequence（空 stream 为 0）。
+    pub first_sequence: u64,
+    /// stream 内最新消息的全局 sequence（空 stream 为 0）。
+    pub last_sequence: u64,
 }
 
 /// stream 创建配置。

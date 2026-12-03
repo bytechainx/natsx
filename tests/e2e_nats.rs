@@ -149,6 +149,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "JetStream::publish_batch_json"),
     ("fn", "JetStream::publish_batch_messages"),
     ("fn", "JetStream::publish_json"),
+    ("fn", "JetStream::publish_with_sequence"),
     ("fn", "JetStream::purge_stream"),
     ("fn", "JetStream::purge_stream_prefix"),
     ("fn", "JetStream::with_operation_timeout"),
@@ -247,6 +248,8 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("type", "StreamInfo"),
     ("field", "StreamInfo::bytes"),
     ("field", "StreamInfo::consumers"),
+    ("field", "StreamInfo::first_sequence"),
+    ("field", "StreamInfo::last_sequence"),
     ("field", "StreamInfo::messages"),
     ("field", "StreamInfo::name"),
     ("field", "StreamInfo::subjects"),
@@ -823,6 +826,13 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
             .await?;
         hit("fn", "JetStream::publish_batch_json");
 
+        // publish_with_sequence：ack 透出 stream 全局 sequence
+        let seq = js2
+            .publish_with_sequence(&subject, b"seq-probe".as_slice())
+            .await?;
+        hit("fn", "JetStream::publish_with_sequence");
+        assert!(seq > 0, "publish ack 应返回 stream 全局 sequence");
+
         // purge_stream_prefix：按 subject 过滤 + sequence 截断（sequence 取上限，
         // 等价清空该 subject 的全部消息，验证过滤 purge 真实生效）
         let purged = js2.purge_stream_prefix(&stream, &subject, u64::MAX).await?;
@@ -830,6 +840,11 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         assert!(purged > 0, "过滤 purge 应清除已发布消息");
         let info = js2.get_stream(&stream).await?;
         assert_eq!(info.messages, 0, "过滤 purge 后消息数应为 0");
+        hit("field", "StreamInfo::first_sequence");
+        hit("field", "StreamInfo::last_sequence");
+        let _ = info.first_sequence;
+        // purge 不回退 last_sequence：最新 sequence 仍等于最后发布的 seq。
+        assert_eq!(info.last_sequence, seq, "purge 不应改变 last_sequence");
 
         // purge_stream：清空消息（保留 stream）
         js2.purge_stream(&stream).await?;
