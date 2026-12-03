@@ -91,6 +91,38 @@ pub struct NatsMessage {
     pub headers: Option<async_nats::HeaderMap>,
 }
 
+/// 待发布的 Core NATS 消息（批量发布的元素类型）。
+///
+/// `subject` 在发布时逐条校验；`headers` 为 `None` 时走普通发布。
+#[derive(Debug, Clone)]
+pub struct PublishMessage {
+    /// 目标 subject。
+    pub subject: String,
+    /// 载荷。
+    pub payload: Bytes,
+    /// 消息 headers。
+    pub headers: Option<async_nats::HeaderMap>,
+}
+
+impl PublishMessage {
+    /// 构造无 headers 的发布消息。
+    #[must_use]
+    pub fn new(subject: impl Into<String>, payload: impl Into<Bytes>) -> Self {
+        Self {
+            subject: subject.into(),
+            payload: payload.into(),
+            headers: None,
+        }
+    }
+
+    /// 附加 headers。
+    #[must_use]
+    pub fn with_headers(mut self, headers: async_nats::HeaderMap) -> Self {
+        self.headers = Some(headers);
+        self
+    }
+}
+
 /// 订阅句柄：后台任务把消息推入通道，`Drop` 时取消该任务。
 ///
 /// 既可直接 `await` 内置的 [`NatsSubscription::next`]，
@@ -121,6 +153,49 @@ impl NatsSubscription {
     /// 取下一条消息；通道关闭（池关闭或转发任务结束）时返回 `None`。
     pub async fn next(&mut self) -> Option<NatsMessage> {
         self.rx.recv().await
+    }
+
+    /// 批量取消息：最多等待 `timeout` 取得**首条**消息，随后把通道中
+    /// 已缓冲的后续消息一并取出，单批最多 `max_messages` 条。
+    ///
+    /// 语义：
+    ///
+    /// - 返回 `Ok(Some(vec))`：本批消息（`vec` 可能为空——表示 `timeout`
+    ///   窗口内无新消息到达，但通道仍打开）；
+    /// - 返回 `Ok(None)`：通道已关闭且无缓冲消息（与 [`NatsSubscription::next`]
+    ///   的 `None` 语义一致）；
+    /// - `max_messages == 0` 返回 [`NatsError::Config`]。
+    ///
+    /// 批量读取**不保证**凑满 `max_messages`：到达速率低于消费速度时返回
+    /// 短批是正常的，调用方应循环调用直到返回空批或 `None`。
+    ///
+    /// # Errors
+    ///
+    /// `max_messages` 为零时返回 [`NatsError::Config`]。
+    pub async fn next_batch(
+        &mut self,
+        max_messages: usize,
+        timeout: Duration,
+    ) -> NatsResult<Option<Vec<NatsMessage>>> {
+        if max_messages == 0 {
+            return Err(NatsError::config("next_batch: max_messages 必须大于零"));
+        }
+        let first = match tokio::time::timeout(timeout, self.rx.recv()).await {
+            // 超时窗口内无消息：返回空批而非 None，None 专指通道关闭
+            Err(_) => return Ok(Some(Vec::new())),
+            Ok(None) => return Ok(None),
+            Ok(Some(message)) => message,
+        };
+        let mut messages = Vec::with_capacity(max_messages.min(64));
+        messages.push(first);
+        while messages.len() < max_messages {
+            match self.rx.try_recv() {
+                Ok(message) => messages.push(message),
+                Err(mpsc::error::TryRecvError::Empty)
+                | Err(mpsc::error::TryRecvError::Disconnected) => break,
+            }
+        }
+        Ok(Some(messages))
     }
 }
 
@@ -531,5 +606,137 @@ mod tests {
         assert_eq!(stats.slow_consumers, 4);
         assert_eq!(NatsPoolStats::default().published, 0);
         assert!(!NatsPoolStats::default().closed);
+    }
+
+    fn test_message(payload: &[u8]) -> NatsMessage {
+        NatsMessage {
+            subject: "test.subject".into(),
+            payload: Bytes::copy_from_slice(payload),
+            reply: None,
+            seq: 0,
+            headers: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn next_batch_collects_buffered_and_reports_close() {
+        let (tx, rx) = mpsc::channel(16);
+        let mut sub = NatsSubscription { rx, task: None };
+
+        // 空批：通道打开但窗口内无消息 → Some(空 vec)，不与关闭混淆
+        let empty = sub
+            .next_batch(4, Duration::from_millis(20))
+            .await
+            .expect("next_batch 结果")
+            .expect("通道未关闭");
+        assert!(empty.is_empty());
+
+        // 推 3 条后一次取批：首条 recv + try_recv 排空缓冲
+        for i in 0..3 {
+            tx.send(test_message(format!("p{i}").as_bytes()))
+                .await
+                .expect("send");
+        }
+        let batch = sub
+            .next_batch(8, Duration::from_secs(1))
+            .await
+            .expect("next_batch 结果")
+            .expect("通道未关闭");
+        assert_eq!(batch.len(), 3);
+        assert_eq!(batch[0].payload.as_ref(), b"p0");
+        assert_eq!(batch[2].payload.as_ref(), b"p2");
+
+        // max_messages 上限：再推 5 条，只取 2 条
+        for i in 3..8 {
+            tx.send(test_message(format!("p{i}").as_bytes()))
+                .await
+                .expect("send");
+        }
+        let capped = sub
+            .next_batch(2, Duration::from_secs(1))
+            .await
+            .expect("next_batch 结果")
+            .expect("通道未关闭");
+        assert_eq!(capped.len(), 2);
+
+        // 关闭发送端：缓冲剩余 3 条仍可取出，取空后返回 None
+        drop(tx);
+        let rest = sub
+            .next_batch(8, Duration::from_secs(1))
+            .await
+            .expect("next_batch 结果")
+            .expect("缓冲未空不应报关闭");
+        assert_eq!(rest.len(), 3);
+        let closed = sub
+            .next_batch(8, Duration::from_secs(1))
+            .await
+            .expect("next_batch 结果");
+        assert!(closed.is_none(), "通道关闭且无缓冲时应返回 None");
+    }
+
+    #[tokio::test]
+    async fn next_batch_rejects_zero_max_messages() {
+        let (_tx, rx) = mpsc::channel(4);
+        let mut sub = NatsSubscription { rx, task: None };
+        let error = sub
+            .next_batch(0, Duration::from_millis(10))
+            .await
+            .expect_err("max_messages 为零必须报错");
+        assert!(matches!(error, NatsError::Config(_)));
+    }
+
+    #[tokio::test]
+    async fn publish_batch_fails_closed_before_connect() {
+        let pool = NatsPool::new(NatsConfig::default()).expect("构造");
+
+        // 空批与非法 subject 在连接检查之前即被拒绝（Config 而非 Connection）
+        let error = pool
+            .publish_batch("ok.subject", Vec::<Bytes>::new())
+            .await
+            .expect_err("空批必须报错");
+        assert!(matches!(error, NatsError::Config(_)));
+        let error = pool
+            .publish_batch_messages(&[])
+            .await
+            .expect_err("空消息列表必须报错");
+        assert!(matches!(error, NatsError::Config(_)));
+        let error = pool
+            .publish_batch("bad subject", [Bytes::from_static(b"x")])
+            .await
+            .expect_err("非法 subject 必须报错");
+        assert!(matches!(error, NatsError::Config(_)));
+        let error = pool
+            .publish_batch_messages(&[PublishMessage::new("orders.*", Bytes::from_static(b"x"))])
+            .await
+            .expect_err("通配符 subject 不可发布");
+        assert!(matches!(error, NatsError::Config(_)));
+
+        // 合法输入在未连接池上 fail-closed 为 Connection
+        assert!(pool
+            .publish_batch("ok.subject", [Bytes::from_static(b"x")])
+            .await
+            .is_err());
+        assert!(pool
+            .publish_batch_messages(&[PublishMessage::new("ok.subject", Bytes::from_static(b"x"),)])
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn publish_batch_json_serializes_before_connect() {
+        struct AlwaysFail;
+        impl serde::Serialize for AlwaysFail {
+            fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("序列化必失败"))
+            }
+        }
+
+        let pool = NatsPool::new(NatsConfig::default()).expect("构造");
+        // 序列化必失败：错误必须先于连接检查返回
+        let error = pool
+            .publish_batch_json("ok.subject", &[AlwaysFail])
+            .await
+            .expect_err("序列化失败必须报错");
+        assert!(matches!(error, NatsError::Serialization(_)));
     }
 }

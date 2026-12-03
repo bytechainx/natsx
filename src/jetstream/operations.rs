@@ -10,7 +10,7 @@ use std::time::Duration;
 use bytes::Bytes;
 
 use crate::error::{NatsError, NatsResult};
-use crate::pool::NatsPool;
+use crate::pool::{NatsPool, PublishMessage};
 use crate::validation::{validate_consumer_name, validate_operation_timeout, validate_stream_name};
 
 use super::{
@@ -104,6 +104,100 @@ impl JetStream {
                 .map_err(|error| NatsError::backend(format!("jetstream publish ack 失败: {error}")))
         })
         .await
+    }
+
+    /// 同一 subject 批量发布并等待**全部** ack。
+    ///
+    /// 先集中发出全部 publish（各自取得 ack future），再逐个等待 ack。
+    /// **非原子**：中途失败时已持久化的消息不会回滚，对应 ack future
+    /// 随 `Drop` 取消等待，未收到 ack 的消息可能被服务端重投——调用方
+    /// 需自行处理重复。
+    ///
+    /// # Errors
+    ///
+    /// subject 为空、消息列表为空、任一发送或 ack 等待失败/超时时返回错误。
+    pub async fn publish_batch(
+        &self,
+        subject: &str,
+        payloads: impl IntoIterator<Item = impl Into<Bytes>>,
+    ) -> NatsResult<()> {
+        let messages: Vec<PublishMessage> = payloads
+            .into_iter()
+            .map(|payload| PublishMessage::new(subject, payload))
+            .collect();
+        self.publish_batch_messages(&messages).await
+    }
+
+    /// 混合 subject 批量发布并等待全部 ack（每条可有独立 subject/headers）。
+    ///
+    /// 语义同 [`JetStream::publish_batch`]：非原子，部分失败不回滚。
+    ///
+    /// # Errors
+    ///
+    /// 任一 subject 为空、消息列表为空、任一发送或 ack 等待失败/超时时返回错误。
+    pub async fn publish_batch_messages(&self, messages: &[PublishMessage]) -> NatsResult<()> {
+        if messages.is_empty() {
+            return Err(NatsError::config(
+                "jetstream: publish_batch_messages 消息列表不能为空",
+            ));
+        }
+        for message in messages {
+            if message.subject.trim().is_empty() {
+                return Err(NatsError::config(
+                    "jetstream: publish_batch_messages subject 不能为空",
+                ));
+            }
+        }
+        let mut acks = Vec::with_capacity(messages.len());
+        for message in messages {
+            let subject = message.subject.clone();
+            let payload = message.payload.clone();
+            let headers = message.headers.clone();
+            let ack = run_bounded_command(self.operation_timeout, "publish", async move {
+                let result = match headers {
+                    Some(headers) => {
+                        self.context
+                            .publish_with_headers(subject, headers, payload)
+                            .await
+                    }
+                    None => self.context.publish(subject, payload).await,
+                };
+                result
+                    .map_err(|error| NatsError::backend(format!("jetstream publish 失败: {error}")))
+            })
+            .await?;
+            acks.push(ack);
+        }
+        for ack in acks {
+            run_bounded_command(self.operation_timeout, "publish ack", async move {
+                ack.await.map(|_| ()).map_err(|error| {
+                    NatsError::backend(format!("jetstream publish ack 失败: {error}"))
+                })
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// 同一 subject 批量 JSON 发布：先全部序列化成功再统一发送，
+    /// 序列化失败不会发出任何消息。
+    ///
+    /// # Errors
+    ///
+    /// 任一元素序列化失败返回 [`NatsError::Serialization`]；其余同
+    /// [`JetStream::publish_batch`]。
+    pub async fn publish_batch_json<T: serde::Serialize>(
+        &self,
+        subject: &str,
+        values: &[T],
+    ) -> NatsResult<()> {
+        let mut messages = Vec::with_capacity(values.len());
+        for value in values.iter() {
+            let payload = serde_json::to_vec(value)
+                .map_err(|error| NatsError::serialization(format!("JSON 序列化失败: {error}")))?;
+            messages.push(PublishMessage::new(subject, payload));
+        }
+        self.publish_batch_messages(&messages).await
     }
 
     /// 创建 stream（已存在则失败）。

@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 use crate::error::{NatsError, NatsResult};
 use crate::validation::{validate_publish_subject, validate_subject};
 
-use super::{NatsMessage, NatsPool, NatsSubscription, SubscriptionTask};
+use super::{NatsMessage, NatsPool, NatsSubscription, PublishMessage, SubscriptionTask};
 
 impl NatsPool {
     /// 发布消息（Fire-and-Forget + flush，**非**持久化）。
@@ -55,6 +55,115 @@ impl NatsPool {
         let payload = serde_json::to_vec(value)
             .map_err(|error| NatsError::serialization(format!("JSON 序列化失败: {error}")))?;
         self.publish(subject, payload).await
+    }
+
+    /// 同一 subject 批量发布（Fire-and-Forget + **一次** flush）。
+    ///
+    /// 全部 subject 在发送前一次性校验；序列化/校验失败不会发出任何消息，
+    /// 但发送阶段中途失败时已发出的消息**不会回滚**（Core NATS 无 ack，
+    /// 批量发布不保证原子性）。
+    ///
+    /// # Errors
+    ///
+    /// subject 非法、消息列表为空、池未连接/已关闭、发布或 flush 超时、
+    /// 驱动返回错误时返回错误。
+    pub async fn publish_batch(
+        &self,
+        subject: &str,
+        payloads: impl IntoIterator<Item = impl Into<Bytes>>,
+    ) -> NatsResult<()> {
+        let messages: Vec<PublishMessage> = payloads
+            .into_iter()
+            .map(|payload| PublishMessage::new(subject, payload))
+            .collect();
+        self.publish_batch_messages(&messages).await
+    }
+
+    /// 混合 subject 批量发布：每条消息可有独立 subject 与 headers，
+    /// 全部发送完成后**一次** flush。
+    ///
+    /// 语义同 [`NatsPool::publish_batch`]：发送前校验全部 subject，
+    /// 中途失败不回滚已发消息。
+    ///
+    /// # Errors
+    ///
+    /// 任一 subject 非法、消息列表为空、池未连接/已关闭、发布或 flush
+    /// 超时、驱动返回错误时返回错误。
+    pub async fn publish_batch_messages(&self, messages: &[PublishMessage]) -> NatsResult<()> {
+        if messages.is_empty() {
+            return Err(NatsError::config(
+                "publish_batch_messages: 消息列表不能为空",
+            ));
+        }
+        for message in messages {
+            validate_publish_subject(&message.subject)?;
+        }
+        let client = self.ready_client()?.clone();
+        let timeout = self.inner.config.operation_timeout;
+
+        for message in messages {
+            let publish = async {
+                match &message.headers {
+                    Some(headers) => {
+                        client
+                            .publish_with_headers(
+                                message.subject.clone(),
+                                headers.clone(),
+                                message.payload.clone(),
+                            )
+                            .await
+                    }
+                    None => {
+                        client
+                            .publish(message.subject.clone(), message.payload.clone())
+                            .await
+                    }
+                }
+            };
+            if let Err(error) = tokio::time::timeout(timeout, publish).await.map_err(|_| {
+                NatsError::timeout(format!("publish 超时（{}ms）", timeout.as_millis()))
+            })? {
+                self.inner.publish_failed.fetch_add(1, Ordering::Relaxed);
+                return Err(map_publish_error(&error));
+            }
+        }
+
+        if let Err(error) = tokio::time::timeout(timeout, client.flush())
+            .await
+            .map_err(|_| {
+                NatsError::timeout(format!("publish flush 超时（{}ms）", timeout.as_millis()))
+            })?
+        {
+            self.inner.publish_failed.fetch_add(1, Ordering::Relaxed);
+            return Err(NatsError::connection(format!(
+                "publish 后 flush 失败: {error}"
+            )));
+        }
+        self.inner
+            .published
+            .fetch_add(messages.len() as u64, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// 同一 subject 批量 JSON 发布：先全部序列化成功再统一发送，
+    /// 序列化失败不会发出任何消息。
+    ///
+    /// # Errors
+    ///
+    /// 任一元素序列化失败返回 [`NatsError::Serialization`]；其余同
+    /// [`NatsPool::publish_batch`]。
+    pub async fn publish_batch_json<T: serde::Serialize>(
+        &self,
+        subject: &str,
+        values: &[T],
+    ) -> NatsResult<()> {
+        let mut messages = Vec::with_capacity(values.len());
+        for value in values.iter() {
+            let payload = serde_json::to_vec(value)
+                .map_err(|error| NatsError::serialization(format!("JSON 序列化失败: {error}")))?;
+            messages.push(PublishMessage::new(subject, payload));
+        }
+        self.publish_batch_messages(&messages).await
     }
 
     async fn publish_inner(

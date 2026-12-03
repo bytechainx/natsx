@@ -12,8 +12,8 @@ use bytes::Bytes;
 use natsx::{
     url_is_loopback, JetStream, JetStreamConsumer, JetStreamConsumerConfig, JetStreamDelivery,
     JetStreamDeliveryMetadata, NatsConfig, NatsConfigBuilder, NatsError, NatsHealth, NatsMessage,
-    NatsPool, NatsPoolStats, NatsResult, NatsSubscription, PullConsumerConfig, StreamConfig,
-    StreamInfo, TlsPolicy, DEFAULT_CLIENT_NAME, DEFAULT_URL, ENV_CLIENT_CAPACITY,
+    NatsPool, NatsPoolStats, NatsResult, NatsSubscription, PublishMessage, PullConsumerConfig,
+    StreamConfig, StreamInfo, TlsPolicy, DEFAULT_CLIENT_NAME, DEFAULT_URL, ENV_CLIENT_CAPACITY,
     ENV_CONNECT_TIMEOUT_MS, ENV_JETSTREAM, ENV_LEGACY_PREFIX, ENV_MAX_RECONNECTS, ENV_NAME,
     ENV_NKEY_SEED, ENV_OPERATION_TIMEOUT_MS, ENV_PASSWORD, ENV_PREFIX, ENV_RECONNECT_MAX_DELAY_MS,
     ENV_SERVERS, ENV_SLOW_CONSUMER_TIMEOUT_MS, ENV_SUBSCRIPTION_CAPACITY, ENV_TLS, ENV_TLS_CA_FILE,
@@ -29,6 +29,7 @@ fn public_types_are_send_sync_and_static() {
     assert_send_sync::<NatsPool>();
     assert_send_sync::<NatsSubscription>();
     assert_send_sync::<NatsMessage>();
+    assert_send_sync::<PublishMessage>();
     assert_send_sync::<NatsHealth>();
     assert_send_sync::<NatsPoolStats>();
     assert_send_sync::<NatsConfig>();
@@ -109,6 +110,13 @@ fn public_types_are_constructible_offline() {
     assert_eq!(message.seq, 9);
     assert_eq!(message.payload.as_ref(), b"payload");
     assert_eq!(message.reply.as_deref(), Some("_INBOX.reply"));
+
+    let publish = PublishMessage::new("orders.created", Bytes::from_static(b"payload"));
+    assert_eq!(publish.subject, "orders.created");
+    assert_eq!(publish.payload.as_ref(), b"payload");
+    assert!(publish.headers.is_none());
+    let publish_with_headers = publish.with_headers(async_nats::HeaderMap::new());
+    assert!(publish_with_headers.headers.is_some());
 
     let health = NatsHealth {
         connected: true,
