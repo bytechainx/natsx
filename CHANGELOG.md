@@ -10,6 +10,10 @@
 
 ### 新增
 
+- `JetStream::purge_stream_prefix(stream, filter, sequence)`：按 subject 过滤并按
+  stream 全局 sequence 截断清空消息（只删 seq 严格小于 `sequence` 且匹配
+  `filter` 的消息），返回实际清除条数；为 append log 前缀截断语义提供
+  JetStream 等价物（共享 stream 上其他 subject 不受影响）。
 - **批量读写能力**（Core NATS + JetStream 两平面）：
   - `NatsPool::publish_batch` / `publish_batch_messages` / `publish_batch_json`：批量发布后一次 `flush`，发送前一次性校验全部 subject；新增 `PublishMessage` 承载混合 subject/headers 的批量元素。
   - `NatsSubscription::next_batch(max_messages, timeout)`：限时取首条后排空通道缓冲的批量消费。

@@ -4,7 +4,8 @@
 //!
 //! - 从 [`NatsPool`] 或裸客户端构造 [`JetStream`] 上下文；
 //! - `publish` / `publish_json`：发布并等待服务端 ack；
-//! - stream：[`StreamConfig`] 创建 / 获取 / 删除 / purge 与信息查询；
+//! - stream：[`StreamConfig`] 创建 / 获取 / 删除 / purge（含 subject 过滤 +
+//!   sequence 截断的前缀删除）与信息查询；
 //! - consumer：[`JetStreamConsumerConfig`]（durable 或 ephemeral）与
 //!   [`PullConsumerConfig`]（legacy 简化形态），durable 名称统一校验；
 //! - 消费：[`JetStreamConsumer`] 的有限拉取（单条 / 批量）、
