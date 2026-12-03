@@ -108,6 +108,39 @@ impl JetStream {
         .await
     }
 
+    /// 发布消息并等待 JetStream ack，返回消息的 **stream 全局 sequence**。
+    ///
+    /// 与 [`JetStream::publish`] 同语义，区别只在把 ack 中的 `seq`
+    /// 透出给调用方——共享 stream 上 `messages` 计数不等于 sequence，
+    /// 需要稳定 offset 的调用方（如 append log）应使用本方法。
+    ///
+    /// # Errors
+    ///
+    /// subject 非法、发布失败、等待 ack 失败或超时时返回错误。
+    pub async fn publish_with_sequence(
+        &self,
+        subject: &str,
+        payload: impl Into<Bytes>,
+    ) -> NatsResult<u64> {
+        if subject.trim().is_empty() {
+            return Err(NatsError::config("jetstream: subject 不能为空"));
+        }
+        let payload = payload.into();
+        let ack = run_bounded_command(self.operation_timeout, "publish", async {
+            self.context
+                .publish(subject.to_string(), payload)
+                .await
+                .map_err(|error| NatsError::backend(format!("jetstream publish 失败: {error}")))
+        })
+        .await?;
+        run_bounded_command(self.operation_timeout, "publish ack", async {
+            ack.await
+                .map(|pub_ack| pub_ack.sequence)
+                .map_err(|error| NatsError::backend(format!("jetstream publish ack 失败: {error}")))
+        })
+        .await
+    }
+
     /// 同一 subject 批量发布并等待**全部** ack。
     ///
     /// 先集中发出全部 publish（各自取得 ack future），再逐个等待 ack。
@@ -261,6 +294,8 @@ impl JetStream {
             messages: info.state.messages,
             bytes: info.state.bytes,
             consumers: info.state.consumer_count,
+            first_sequence: info.state.first_sequence,
+            last_sequence: info.state.last_sequence,
         })
     }
 

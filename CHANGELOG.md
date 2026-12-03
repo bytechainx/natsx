@@ -10,6 +10,11 @@
 
 ### 新增
 
+- `JetStream::publish_with_sequence(subject, payload)`：发布并等待 ack，返回
+  消息的 stream 全局 sequence（共享 stream 上 `messages` 计数不等于
+  sequence，append log 等需要稳定 offset 的调用方应使用本方法）。
+- `StreamInfo` 新增 `first_sequence` / `last_sequence` 字段：stream 全局
+  sequence 边界（空 stream 为 0；purge 不回退 `last_sequence`）。
 - `JetStream::purge_stream_prefix(stream, filter, sequence)`：按 subject 过滤并按
   stream 全局 sequence 截断清空消息（只删 seq 严格小于 `sequence` 且匹配
   `filter` 的消息），返回实际清除条数；为 append log 前缀截断语义提供
