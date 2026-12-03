@@ -8,10 +8,11 @@
 | --- | --- |
 | `NatsConfig` / `NatsConfigBuilder` | 配置：`from_env` / `from_toml` / `validate` / `builder`；`SCHEMA_VERSION = 1` |
 | `TlsPolicy` / `url_is_loopback` | TLS 策略（`Prefer` / `Require` 等）与 loopback 地址判定 |
-| `NatsPool` | `connect` / `connect_from_env` / `new` / `publish` / `publish_json` / `publish_with_headers` / `subscribe` / `request` / `ping` / `flush` / `health_check` / `stats` / `close` / `drain`；可克隆 |
-| `NatsSubscription` / `NatsMessage` | 订阅流（`next()` 或 `Stream`）与消息 |
+| `NatsPool` | `connect` / `connect_from_env` / `new` / `publish` / `publish_json` / `publish_with_headers` / `publish_batch` / `publish_batch_messages` / `publish_batch_json` / `subscribe` / `request` / `ping` / `flush` / `health_check` / `stats` / `close` / `drain`；可克隆 |
+| `NatsSubscription` / `NatsMessage` | 订阅流（`next()` / `next_batch()` 或 `Stream`）与消息 |
+| `PublishMessage` | 批量发布元素：`subject` / `payload` / `headers` + `new` / `with_headers` |
 | `NatsHealth` / `NatsPoolStats` | 结构化健康与统计 |
-| `JetStream` | `publish` / `publish_json` / stream 管理 / `consumer` |
+| `JetStream` | `publish` / `publish_json` / `publish_batch` / `publish_batch_messages` / `publish_batch_json` / stream 管理 / `consumer` |
 | `JetStreamConsumer` / `JetStreamDelivery` / `JetStreamDeliveryMetadata` | 有限拉取消费与 `ack` / `nak` / `progress` / `term` |
 | `JetStreamConsumerConfig` / `PullConsumerConfig` / `StreamConfig` / `StreamInfo` | JetStream 配置与流信息 |
 | `NatsError` / `NatsResult` | 统一错误与结果别名 |
@@ -35,6 +36,13 @@ pool.drain(std::time::Duration::from_secs(5)).await?;
 # Ok(())
 # }
 ```
+
+## 批量读写
+
+- **Core NATS 写**：`publish_batch(subject, payloads)` 同 subject 批量、`publish_batch_messages(&[PublishMessage])` 混合 subject/headers、`publish_batch_json(subject, &[T])` 批量 JSON；全部发送后**一次** `flush`，发送前一次性校验全部 subject。批量发布**不保证原子性**——中途失败已发消息不回滚。
+- **Core NATS 读**：`NatsSubscription::next_batch(max_messages, timeout)` 最多等 `timeout` 取首条，随后排空通道缓冲；返回 `Ok(Some(vec))`（空 vec = 窗口内无消息）、`Ok(None)`（通道关闭）。不保证凑满，短批属正常。
+- **JetStream 写**：`publish_batch` / `publish_batch_messages` / `publish_batch_json` 集中发出全部 publish 并等待**每条** ack；非原子，未收到 ack 的消息可能被服务端重投。
+- **JetStream 读**：`JetStreamConsumer::next_batch(timeout, max_messages)` 服务端 fetch 批量拉取（既有）。
 
 ## TLS 策略
 

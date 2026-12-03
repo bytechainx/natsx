@@ -145,6 +145,9 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "JetStream::get_stream"),
     ("fn", "JetStream::operation_timeout"),
     ("fn", "JetStream::publish"),
+    ("fn", "JetStream::publish_batch"),
+    ("fn", "JetStream::publish_batch_json"),
+    ("fn", "JetStream::publish_batch_messages"),
     ("fn", "JetStream::publish_json"),
     ("fn", "JetStream::purge_stream"),
     ("fn", "JetStream::with_operation_timeout"),
@@ -206,6 +209,9 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "NatsPool::drain"),
     ("fn", "NatsPool::new"),
     ("fn", "NatsPool::publish"),
+    ("fn", "NatsPool::publish_batch"),
+    ("fn", "NatsPool::publish_batch_json"),
+    ("fn", "NatsPool::publish_batch_messages"),
     ("fn", "NatsPool::publish_json"),
     ("fn", "NatsPool::publish_with_headers"),
     ("fn", "NatsPool::request"),
@@ -219,6 +225,13 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("field", "NatsPoolStats::slow_consumers"),
     ("type", "NatsSubscription"),
     ("fn", "NatsSubscription::next"),
+    ("fn", "NatsSubscription::next_batch"),
+    ("type", "PublishMessage"),
+    ("field", "PublishMessage::headers"),
+    ("field", "PublishMessage::payload"),
+    ("field", "PublishMessage::subject"),
+    ("fn", "PublishMessage::new"),
+    ("fn", "PublishMessage::with_headers"),
     ("type", "PullConsumerConfig"),
     ("field", "PullConsumerConfig::durable_name"),
     ("field", "PullConsumerConfig::filter_subject"),
@@ -392,11 +405,25 @@ fn phase_config_surface() {
     let _ = JetStreamConsumerConfig::ephemeral();
     hit("fn", "StreamConfig::with_subjects");
     let _ = StreamConfig::with_subjects("s", ["a", "b"], 1);
+
+    hit("type", "PublishMessage");
+    hit("fn", "PublishMessage::new");
+    hit("fn", "PublishMessage::with_headers");
+    let mut probe_headers = async_nats::header::HeaderMap::new();
+    probe_headers.insert("x-probe", "1");
+    let probe = PublishMessage::new("probe.subject", bytes::Bytes::from_static(b"p"))
+        .with_headers(probe_headers);
+    assert_eq!(probe.subject, "probe.subject");
+    assert_eq!(probe.payload.as_ref(), b"p");
+    assert!(probe.headers.is_some());
+    hit("field", "PublishMessage::subject");
+    hit("field", "PublishMessage::payload");
+    hit("field", "PublishMessage::headers");
 }
 
 use natsx::{
     JetStream, JetStreamConsumerConfig, NatsConfig, NatsConfigBuilder, NatsError, NatsPool,
-    NatsResult, PullConsumerConfig, StreamConfig, TlsPolicy,
+    NatsResult, PublishMessage, PullConsumerConfig, StreamConfig, TlsPolicy,
 };
 
 fn unique_subject(use_case: &str) -> String {
@@ -450,6 +477,21 @@ operation_timeout_ms = 300
     pool.publish("e2e.subject", "payload")
         .await
         .expect_err("未连接不可发布");
+    pool.publish_batch("e2e.subject", [bytes::Bytes::from_static(b"x")])
+        .await
+        .expect_err("未连接不可批量发布");
+    hit("fn", "NatsPool::publish_batch");
+    pool.publish_batch_messages(&[PublishMessage::new(
+        "e2e.subject",
+        bytes::Bytes::from_static(b"x"),
+    )])
+    .await
+    .expect_err("未连接不可混合批量发布");
+    hit("fn", "NatsPool::publish_batch_messages");
+    pool.publish_batch_json("e2e.subject", &[serde_json::json!({"a": 1})])
+        .await
+        .expect_err("未连接不可批量 JSON 发布");
+    hit("fn", "NatsPool::publish_batch_json");
     JetStream::from_pool(&pool).expect_err("未连接不可构造 JetStream");
     for id in [
         "NatsConfig::from_toml",
@@ -553,6 +595,84 @@ async fn core_pubsub(pool: &NatsPool) {
         .expect("json message");
     assert_eq!(json_msg.payload.as_ref(), value.to_string().as_bytes());
     assert!(pool.stats().published >= 2);
+
+    // 批量读写：publish_batch + next_batch（短批循环凑满）。
+    let batch_subject = unique_subject("batch");
+    let mut batch_sub = pool
+        .subscribe(&batch_subject)
+        .await
+        .expect("batch subscribe");
+    pool.flush().await.expect("flush batch SUB");
+    let payloads: Vec<bytes::Bytes> = (0..3)
+        .map(|i| bytes::Bytes::from(format!("batch-{i}")))
+        .collect();
+    pool.publish_batch(&batch_subject, payloads.clone())
+        .await
+        .expect("publish_batch");
+    hit("fn", "NatsPool::publish_batch");
+    hit("fn", "NatsSubscription::next_batch");
+    let mut got: Vec<bytes::Bytes> = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while got.len() < payloads.len() {
+        let remain = deadline.saturating_duration_since(Instant::now());
+        assert!(remain > Duration::ZERO, "next_batch 凑批超时");
+        let page = tokio::time::timeout(remain, batch_sub.next_batch(8, remain))
+            .await
+            .expect("next_batch 外层超时")
+            .expect("next_batch 结果")
+            .expect("通道未关闭");
+        got.extend(page.into_iter().map(|m| m.payload));
+    }
+    assert_eq!(got, payloads);
+
+    // publish_batch_messages：混合 subject + headers。
+    let other_subject = unique_subject("batch-other");
+    let mut other_sub = pool
+        .subscribe(&other_subject)
+        .await
+        .expect("other subscribe");
+    pool.flush().await.expect("flush other SUB");
+    let mut batch_headers = async_nats::header::HeaderMap::new();
+    batch_headers.insert("x-batch", "1");
+    pool.publish_batch_messages(&[
+        PublishMessage::new(batch_subject.clone(), bytes::Bytes::from_static(b"m1")),
+        PublishMessage::new(other_subject.clone(), bytes::Bytes::from_static(b"m2"))
+            .with_headers(batch_headers),
+    ])
+    .await
+    .expect("publish_batch_messages");
+    hit("fn", "NatsPool::publish_batch_messages");
+    let m1 = tokio::time::timeout(Duration::from_secs(5), batch_sub.next())
+        .await
+        .expect("m1 timeout")
+        .expect("m1");
+    assert_eq!(m1.payload.as_ref(), b"m1");
+    let m2 = tokio::time::timeout(Duration::from_secs(5), other_sub.next())
+        .await
+        .expect("m2 timeout")
+        .expect("m2");
+    assert_eq!(m2.payload.as_ref(), b"m2");
+    assert_eq!(
+        m2.headers
+            .as_ref()
+            .and_then(|h| h.get("x-batch"))
+            .map(|v| v.as_str()),
+        Some("1")
+    );
+
+    // publish_batch_json：批量 JSON。
+    let values = vec![serde_json::json!({"n": 1}), serde_json::json!({"n": 2})];
+    pool.publish_batch_json(&batch_subject, &values)
+        .await
+        .expect("publish_batch_json");
+    hit("fn", "NatsPool::publish_batch_json");
+    for expected in values.iter() {
+        let msg = tokio::time::timeout(Duration::from_secs(5), batch_sub.next())
+            .await
+            .expect("json batch timeout")
+            .expect("json batch message");
+        assert_eq!(msg.payload.as_ref(), expected.to_string().as_bytes());
+    }
 }
 
 async fn core_request_reply(pool: &NatsPool) {
@@ -687,6 +807,20 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         // publish_json
         js2.publish_json(&subject, &serde_json::json!({"e2e": "ext"}))
             .await?;
+
+        // 批量发布：同 subject / 混合 messages / JSON 三种形态（ack 全等待）。
+        js2.publish_batch(&subject, [b"c".as_slice(), b"d".as_slice()])
+            .await?;
+        hit("fn", "JetStream::publish_batch");
+        js2.publish_batch_messages(&[
+            PublishMessage::new(subject.clone(), bytes::Bytes::from_static(b"e")),
+            PublishMessage::new(subject.clone(), bytes::Bytes::from_static(b"f")),
+        ])
+        .await?;
+        hit("fn", "JetStream::publish_batch_messages");
+        js2.publish_batch_json(&subject, &[serde_json::json!({"e2e": "batch"})])
+            .await?;
+        hit("fn", "JetStream::publish_batch_json");
 
         // purge_stream：清空消息（保留 stream）
         js2.purge_stream(&stream).await?;

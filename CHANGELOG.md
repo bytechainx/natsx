@@ -8,6 +8,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **批量读写能力**（Core NATS + JetStream 两平面）：
+  - `NatsPool::publish_batch` / `publish_batch_messages` / `publish_batch_json`：批量发布后一次 `flush`，发送前一次性校验全部 subject；新增 `PublishMessage` 承载混合 subject/headers 的批量元素。
+  - `NatsSubscription::next_batch(max_messages, timeout)`：限时取首条后排空通道缓冲的批量消费。
+  - `JetStream::publish_batch` / `publish_batch_messages` / `publish_batch_json`：集中发出全部 publish 并逐条等待 ack（非原子，部分失败不回滚）。
+  - JetStream 消费侧 `JetStreamConsumer::next_batch` 为既有能力，本次未改动。
+
 ### 修正
 
 - **live TLS 明文负例改用真实服务 + 凭据**：原用例在 127.0.0.1 起 INFO 桩断言 ClientHello 字节，与 `#[ignore]` 声明的「需真实服务与 `FOUNDATIONX_NATSX_*`」不符，且把断言绑在 rustls 的记录层行为上。现改为对注入的真实服务强制 `TlsPolicy::Require`，断言连接失败且错误固定归入 `Connection` 类（实测分类：rustls 把明文响应当 TLS 记录报为 IO 错误，经 `map_connect_error` 归入 `Connection`）。

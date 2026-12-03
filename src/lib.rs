@@ -90,7 +90,9 @@ pub use jetstream::{
     JetStream, JetStreamConsumer, JetStreamConsumerConfig, JetStreamDelivery,
     JetStreamDeliveryMetadata, PullConsumerConfig, StreamConfig, StreamInfo,
 };
-pub use pool::{NatsHealth, NatsMessage, NatsPool, NatsPoolStats, NatsSubscription};
+pub use pool::{
+    NatsHealth, NatsMessage, NatsPool, NatsPoolStats, NatsSubscription, PublishMessage,
+};
 pub use validation::{
     validate_consumer_name, validate_operation_timeout, validate_publish_subject,
     validate_stream_name, validate_subject,
@@ -107,6 +109,7 @@ mod public_api_surface {
         assert_send_sync::<NatsPool>();
         assert_send_sync::<NatsSubscription>();
         assert_send_sync::<NatsMessage>();
+        assert_send_sync::<PublishMessage>();
         assert_send_sync::<NatsHealth>();
         assert_send_sync::<NatsPoolStats>();
         assert_send_sync::<NatsConfig>();
