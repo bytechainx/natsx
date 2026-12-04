@@ -2,7 +2,7 @@
 //!
 //! # 覆盖范围
 //!
-//! - 从 [`NatsPool`] 或裸客户端构造 [`JetStream`] 上下文；
+//! - 从 [`crate::NatsPool`] 或裸客户端构造 [`JetStream`] 上下文；
 //! - `publish` / `publish_json`：发布并等待服务端 ack；
 //! - stream：[`StreamConfig`] 创建 / 获取 / 删除 / purge（含 subject 过滤 +
 //!   sequence 截断的前缀删除）与信息查询；

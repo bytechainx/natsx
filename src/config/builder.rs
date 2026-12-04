@@ -174,7 +174,7 @@ impl NatsConfigBuilder {
     ///
     /// # Errors
     ///
-    /// 配置不合法时返回 [`NatsError::Config`]。
+    /// 配置不合法时返回 [`crate::NatsError::Config`]。
     pub fn build(self) -> NatsResult<NatsConfig> {
         self.config.validate()?;
         Ok(self.config)
