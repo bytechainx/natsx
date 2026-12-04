@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### 新增
 
 - `JetStream::publish_with_sequence(subject, payload)`：发布并等待 ack，返回
@@ -28,6 +30,9 @@
 ### 修正
 
 - **live TLS 明文负例改用真实服务 + 凭据**：原用例在 127.0.0.1 起 INFO 桩断言 ClientHello 字节，与 `#[ignore]` 声明的「需真实服务与 `FOUNDATIONX_NATSX_*`」不符，且把断言绑在 rustls 的记录层行为上。现改为对注入的真实服务强制 `TlsPolicy::Require`，断言连接失败且错误固定归入 `Connection` 类（实测分类：rustls 把明文响应当 TLS 记录报为 IO 错误，经 `map_connect_error` 归入 `Connection`）。
+
+- 将传递依赖 `pin-project-lite` 从已撤回的 `0.2.17` 更新至 `0.2.19`。
+- 将过程验收记录移出 crate 包，保留 API 文档、标准和测试。
 
 ### 文档
 

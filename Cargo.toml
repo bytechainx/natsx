@@ -1,6 +1,6 @@
 [package]
 name = "natsx"
-version = "0.1.5"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 description = "NATS Core and JetStream adapter with TLS policies, connection pooling and health reporting"
@@ -11,7 +11,7 @@ documentation = "https://github.com/bytechainx/natsx#readme"
 readme = "README.md"
 keywords = ["nats", "messaging", "pubsub", "jetstream", "async"]
 categories = ["network-programming", "asynchronous"]
-include = ["src/**/*", "tests/**/*", "benches/**/*", "docs/**/*", "examples/**/*", "README.md", "CHANGELOG.md", "CONTEXT.md", "CONTRIBUTING.md", "LICENSE-*", "Cargo.toml"]
+include = ["src/**/*", "tests/**/*", "benches/**/*", "docs/API.md", "docs/标准.md", "examples/**/*", "README.md", "CHANGELOG.md", "CONTEXT.md", "CONTRIBUTING.md", "LICENSE-*", "Cargo.toml"]
 
 [dependencies]
 # 默认 features 已含 jetstream / nkeys / ring（TLS 加密后端）；此处显式列出以固定能力边界。
