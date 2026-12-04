@@ -41,7 +41,7 @@ pool.drain(std::time::Duration::from_secs(5)).await?;
 
 - **Core NATS 写**：`publish_batch(subject, payloads)` 同 subject 批量、`publish_batch_messages(&[PublishMessage])` 混合 subject/headers、`publish_batch_json(subject, &[T])` 批量 JSON；全部发送后**一次** `flush`，发送前一次性校验全部 subject。批量发布**不保证原子性**——中途失败已发消息不回滚。
 - **Core NATS 读**：`NatsSubscription::next_batch(max_messages, timeout)` 最多等 `timeout` 取首条，随后排空通道缓冲；返回 `Ok(Some(vec))`（空 vec = 窗口内无消息）、`Ok(None)`（通道关闭）。不保证凑满，短批属正常。
-- **JetStream 写**：`publish_batch` / `publish_batch_messages` / `publish_batch_json` 集中发出全部 publish 并等待**每条** ack；非原子，已持久化的消息不会回滚，未收到 ack 不能证明消息未持久化。
+- **JetStream 写**：`publish_batch` / `publish_batch_messages` / `publish_batch_json` 在发出任何元素前检查批次是否为空，并检查整批的 subject 是否为空或全空白。空批或任一 subject 未通过该检查时，JetStream 拒绝整批，且不发送或持久化任何消息。通过检查后，集中发出全部 publish 并等待**每条** ack。批量发布不保证原子性。已持久化的消息不会回滚，未收到 ack 不能证明消息未持久化。
 - **JetStream 读**：`JetStreamConsumer::next_batch(timeout, max_messages)` 服务端 fetch 批量拉取，确认由调用方显式执行。
 
 ## Stream 序列与前缀清除

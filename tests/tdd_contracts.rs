@@ -19,20 +19,22 @@
 //! // TDD-PROBE: NatsPool::ping | 变异：未连接池的 ping 返回 Ok(Duration::ZERO) | 红=ping_requires_connection | 绿=ping_requires_connection
 //! // TDD-PROBE: NatsPool::health_check | 变异：未连接时 health_check 报 Err 而非结构化 false | 红=health_check_is_structured_when_disconnected | 绿=health_check_is_structured_when_disconnected
 //! // TDD-PROBE: NatsError::is_retryable | 变异：把 Timeout 从可重试集合移除（重试分类反转） | 红=is_retryable_classification_is_conservative | 绿=is_retryable_classification_is_conservative
-//! // TDD-PROBE: NatsPool::publish_batch | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
+//! // TDD-PROBE: NatsPool::publish_batch | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs（未执行实测变异）
 //! // TDD-PROBE: NatsPool::publish_batch_messages | 变异：跳过逐条 subject 校验 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
-//! // TDD-PROBE: NatsPool::publish_batch_json | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
-//! // TDD-PROBE: PublishMessage::new | 变异：丢弃载荷 | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
-//! // TDD-PROBE: PublishMessage::with_headers | 变异：丢弃 headers | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
-//! // TDD-PROBE: NatsSubscription::next_batch | 变异：接受零条数 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract
-//! // TDD-PROBE: JetStream::publish_batch | 变异：丢弃批次 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract
-//! // TDD-PROBE: JetStream::publish_batch_messages | 变异：接受空白 subject | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract
-//! // TDD-PROBE: JetStream::publish_batch_json | 变异：丢弃 JSON 批次 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract
-//! // TDD-PROBE: JetStreamConsumer::next_batch | 变异：接受零时长 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract
+//! // TDD-PROBE: NatsPool::publish_batch_json | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs（未执行实测变异）
+//! // TDD-PROBE: PublishMessage::new | 变异：丢弃载荷 | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers（未执行实测变异）
+//! // TDD-PROBE: PublishMessage::with_headers | 变异：丢弃 headers | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers（未执行实测变异）
+//! // TDD-PROBE: NatsSubscription::next_batch | 变异：接受零条数 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract（未执行实测变异）
+//! // TDD-PROBE: JetStream::publish_batch | 变异：丢弃批次 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract（未执行实测变异）
+//! // TDD-PROBE: JetStream::publish_batch_messages | 变异：接受空白 subject | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract（未执行实测变异）
+//! // TDD-PROBE: JetStream::publish_batch_json | 变异：丢弃 JSON 批次 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract（未执行实测变异）
+//! // TDD-PROBE: JetStreamConsumer::next_batch | 变异：接受零时长 | 红=live_batch_read_write_contract | 绿=live_batch_read_write_contract（未执行实测变异）
 //! // TDD-PROBE: JetStream::purge_stream_prefix | 变异：截点加一，误删边界消息 | 红=live_purge_stream_prefix_excludes_boundary_and_other_subjects | 绿=live_purge_stream_prefix_excludes_boundary_and_other_subjects
 //! // TDD-PROBE: JetStream::publish_with_sequence | 变异：序列固定返回零 | 红=live_publish_with_sequence_reports_stream_offset | 绿=live_publish_with_sequence_reports_stream_offset
-//! // TDD-PROBE: JetStream::get_stream | 变异：交换 first_sequence 与 last_sequence | 红=live_publish_with_sequence_reports_stream_offset | 绿=live_publish_with_sequence_reports_stream_offset
+//! // TDD-PROBE: JetStream::get_stream | 变异：交换 first_sequence 与 last_sequence | 红=live_publish_with_sequence_reports_stream_offset | 绿=live_publish_with_sequence_reports_stream_offset（未执行实测变异）
 
+use std::ffi::OsString;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use natsx::{
@@ -66,11 +68,33 @@ const ENV_SUFFIXES: [&str; 22] = [
     "IGNORE_DISCOVERED_SERVERS",
 ];
 
-/// 清理全部 `FOUNDATIONX_NATSX_*` 与 `FOUNDATIONX_NATS_*` 键，避免外部注入污染断言。
-fn clear_env() {
-    for suffix in ENV_SUFFIXES {
-        for prefix in [ENV_PREFIX, ENV_LEGACY_PREFIX] {
-            std::env::remove_var(format!("{prefix}{suffix}"));
+// 环境变量断言与真连配置读取使用同一把锁。
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+struct EnvGuard(Vec<(String, Option<OsString>)>);
+
+impl EnvGuard {
+    fn clear() -> Self {
+        let mut saved = Vec::new();
+        for suffix in ENV_SUFFIXES {
+            for prefix in [ENV_PREFIX, ENV_LEGACY_PREFIX] {
+                let key = format!("{prefix}{suffix}");
+                let value = std::env::var_os(&key);
+                std::env::remove_var(&key);
+                saved.push((key, value));
+            }
+        }
+        Self(saved)
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        for (key, value) in &self.0 {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
         }
     }
 }
@@ -78,7 +102,8 @@ fn clear_env() {
 /// 入口 `NatsConfig::from_env`：规范前缀优先于兼容前缀，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_prefers_canonical_prefix() {
-    clear_env();
+    let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let _env = EnvGuard::clear();
     let legacy_url = format!("{ENV_LEGACY_PREFIX}URL");
     let legacy_user = format!("{ENV_LEGACY_PREFIX}USER");
     let legacy_password = format!("{ENV_LEGACY_PREFIX}PASSWORD");
@@ -105,8 +130,6 @@ fn from_env_prefers_canonical_prefix() {
     std::env::remove_var(ENV_USER);
     let legacy_only = NatsConfig::from_env().expect("仅兼容前缀仍应可加载");
     assert_eq!(legacy_only.url, "nats://127.0.0.1:4223");
-
-    clear_env();
 }
 
 /// 入口 `NatsConfig::from_toml`：解析扁平字段，拒绝敏感字段、未知字段与错误 schema 版本。
@@ -370,7 +393,11 @@ async fn live_stream() -> NatsResult<(NatsPool, JetStream, String, String)> {
         .as_nanos();
     let name = format!("natsx-tdd-{}-{nanos}", std::process::id());
     let subject = format!("natsx.tdd.{}.{nanos}", std::process::id());
-    let pool = NatsPool::connect(NatsConfig::from_env()?).await?;
+    let config = {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        NatsConfig::from_env()?
+    };
+    let pool = NatsPool::connect(config).await?;
     let js = JetStream::from_pool(&pool)?;
     js.create_stream(StreamConfig::new(&name, format!("{subject}.*")))
         .await?;
