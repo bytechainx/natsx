@@ -220,6 +220,25 @@ async fn assert_connection_and_consumption() {
     assert!(validate_stream_name("bad.name").is_err());
     assert!(validate_consumer_name("bad*name").is_err());
 
+    // 批量发布先验证整批。该断言在已关闭的池上仍必须返回配置错误。
+    let batch = [
+        natsx::PublishMessage::new("orders.created", "valid"),
+        natsx::PublishMessage::new("orders.>", "invalid"),
+    ];
+    assert!(matches!(
+        pool.publish_batch_messages(&batch).await,
+        Err(NatsError::Config(_))
+    ));
+    assert!(matches!(
+        pool.publish_batch_json("orders.created", &[] as &[u8])
+            .await,
+        Err(NatsError::Config(_))
+    ));
+    // 前缀清除 filter 采用订阅规则，序列边界可直接作为 u64 截点使用。
+    assert!(validate_subject("orders.>").is_ok());
+    assert!(validate_publish_subject("orders.>").is_err());
+    let _: fn(&natsx::StreamInfo) -> (u64, u64) = |info| (info.first_sequence, info.last_sequence);
+
     // 健康与统计是结构化数据。
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
     assert!(!health.connected);
