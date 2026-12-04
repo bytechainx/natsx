@@ -1,6 +1,6 @@
 # natsx 公开 API
 
-**版本 / 角色**：`natsx 0.1.5` · NATS 适配器（Core NATS 发布/订阅 + JetStream 持久消费 + TLS 策略 + 连接池化 + 健康报告）
+**版本 / 角色**：`natsx 0.2.0` · NATS 适配器（Core NATS 发布/订阅 + JetStream 持久消费 + TLS 策略 + 连接池化 + 健康报告）
 
 ## 公开消费面
 
