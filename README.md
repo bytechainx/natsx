@@ -6,7 +6,7 @@ NATS 适配器：Core NATS 发布/订阅 + JetStream 持久消费，零内部依
 
 - **连接池**：`NatsPool` 共享 `async-nats` 客户端句柄，`Clone` 后多任务共享同一连接；
 - **TLS 策略**：`TlsPolicy::{Prefer, Require, Disable}`，loopback 默认 `Prefer`、非 loopback 默认 `Require`，远程明文在配置层即被拒绝（fail-closed）；自定义 CA 走 `add_root_certificates`；
-- **认证**：user/password、token、NKey seed，敏感字段不进入 `Debug`；
+- **认证**：user/password、token、NKey seed。NKey 认证由默认启用的 `nkeys` 特性提供，下游可在 `natsx` 依赖上设置 `default-features = false` 关闭该特性。敏感字段不进入 `Debug`。
 - **超时与重连**：`connect_timeout`、`operation_timeout`、`max_reconnects` 与指数退避；
 - **JetStream**：带 ack 的持久发布、stream 管理、durable/ephemeral pull consumer、有限拉取与 `ack` / `nak` / `progress` / `term`；
 - **可观测**：`ping()` 返回往返耗时，`health_check()` 返回 `connected` / `server` / `rtt_ms` / `jetstream`，`stats()` 返回发布/断线/慢消费者计数；
