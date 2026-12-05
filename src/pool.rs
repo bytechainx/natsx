@@ -252,13 +252,23 @@ impl NatsPool {
         self.inner.client.clone()
     }
 
-    /// 是否已建立连接且未关闭。
+    /// 仅基于**本地句柄/连接池状态**判断是否已建连且未关闭。
+    ///
+    /// 本方法是同步、无网络 I/O 的快速状态检查（等价于 `!closed && client.is_some()`，
+    /// 即 [`NatsPool::connect`] 已成功且尚未调用 [`NatsPool::close`] / [`NatsPool::drain`]）。
+    /// 它**不会**向 NATS 服务端发送探测包，也不保证底层 TCP 链路当前一定可用
+    /// （例如网络半开断连或 broker 刚宕机时仍可能返回 `true`）。
+    ///
+    /// 需要主动探活或测量往返耗时，请调用 [`NatsPool::ping`] 或 [`NatsPool::health_check`]。
     #[must_use]
     pub fn is_connected(&self) -> bool {
         !self.inner.closed.load(Ordering::Relaxed) && self.inner.client.is_some()
     }
 
-    /// flush 客户端缓冲并返回往返耗时（健康探测的底层原语）。
+    /// flush 客户端缓冲并返回往返耗时（主动健康探测的底层原语）。
+    ///
+    /// 与仅反映本地状态的 [`NatsPool::is_connected`] 不同，本方法实际执行一次
+    /// 网络 `flush` 往返以验证服务端可达性。
     ///
     /// # Errors
     ///
@@ -287,7 +297,9 @@ impl NatsPool {
         self.ping().await.map(|_| ())
     }
 
-    /// 结构化健康检查：返回连接状态、服务端信息、往返耗时与 JetStream 可用性。
+    /// 结构化健康检查：通过主动 [`NatsPool::ping`] 返回连接状态、服务端信息、往返耗时与 JetStream 可用性。
+    ///
+    /// 相较只看本地状态的 [`NatsPool::is_connected`]，本方法会真实向服务端执行 `flush` 探测。
     ///
     /// 该方法是**诊断**入口，探测失败不返回 `Err`：结果中 `connected == false`
     /// 并在 `detail` 中给出失败原因；仅当配置本身使探测无法进行时才可能返回错误
@@ -418,6 +430,7 @@ mod tests {
         let pool = NatsPool::new(NatsConfig::default()).expect("构造");
         assert!(pool.publish("subject", "payload").await.is_err());
         assert!(pool.subscribe("subject").await.is_err());
+        assert!(pool.queue_subscribe("subject", "workers").await.is_err());
         assert!(pool.ping().await.is_err());
         assert!(pool.flush().await.is_err());
         assert!(pool.close().await.is_ok());
@@ -453,6 +466,39 @@ mod tests {
             .await
             .expect_err("零 deadline");
         assert!(matches!(error, NatsError::Config(_)));
+    }
+
+    #[tokio::test]
+    async fn queue_subscribe_validates_subject_and_queue_group_before_io() {
+        let pool = NatsPool::new(NatsConfig::default()).expect("构造");
+        for bad_subject in ["", "   ", "bad subject", "bad\tsubject"] {
+            let error = pool
+                .queue_subscribe(bad_subject, "workers")
+                .await
+                .expect_err("非法 subject 必须失败");
+            assert!(matches!(error, NatsError::Config(_)), "{bad_subject:?}");
+        }
+        for bad_group in ["", "   ", "bad group", "bad\tgroup", "bad\ngroup"] {
+            let error = pool
+                .queue_subscribe("orders.*", bad_group)
+                .await
+                .expect_err("非法 queue_group 必须失败");
+            assert!(matches!(error, NatsError::Config(_)), "{bad_group:?}");
+        }
+
+        // 参数合法但未连接 / 已关闭时，fail-closed 为 Connection 而非 Config。
+        let disconnected = pool
+            .queue_subscribe("orders.*", "workers")
+            .await
+            .expect_err("未连接池必须失败");
+        assert!(matches!(disconnected, NatsError::Connection(_)));
+
+        pool.close().await.expect("close");
+        let closed = pool
+            .queue_subscribe("orders.created", "workers")
+            .await
+            .expect_err("已关闭池必须失败");
+        assert!(matches!(closed, NatsError::Connection(_)));
     }
 
     #[tokio::test]
