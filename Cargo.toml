@@ -13,9 +13,16 @@ keywords = ["nats", "messaging", "pubsub", "jetstream", "async"]
 categories = ["network-programming", "asynchronous"]
 include = ["src/**/*", "tests/**/*", "benches/**/*", "docs/API.md", "docs/标准.md", "examples/**/*", "README.md", "CHANGELOG.md", "CONTEXT.md", "CONTRIBUTING.md", "LICENSE-*", "Cargo.toml"]
 
+[features]
+default = ["nkeys"]
+nkeys = ["async-nats/nkeys"]
+
 [dependencies]
-# 默认 features 已含 jetstream / nkeys / ring（TLS 加密后端）；此处显式列出以固定能力边界。
-async-nats = { version = "0.50", features = ["jetstream", "nkeys", "ring"] }
+# 保留 0.50 原有的传输和客户端能力，NKey 认证由本 crate 的 nkeys 特性控制。
+async-nats = { version = "0.50", default-features = false, features = [
+    "server_2_10", "server_2_11", "server_2_12", "server_2_14",
+    "service", "ring", "jetstream", "crypto", "object-store", "kv", "websockets", "nuid",
+] }
 bytes = "1"
 futures-core = "0.3"
 futures-util = "0.3"

@@ -44,8 +44,13 @@ impl NatsPool {
     /// # Errors
     ///
     /// 配置非法、建连失败、建连或首次 `flush` 超时时返回错误。
+    /// 关闭 `nkeys` 特性后，使用 NKey seed 建连会返回 [`NatsError::Unsupported`]。
     pub async fn connect(config: NatsConfig) -> NatsResult<Self> {
         config.validate()?;
+        #[cfg(not(feature = "nkeys"))]
+        if config.nkey_seed().is_some() {
+            return Err(NatsError::unsupported("NKey 认证需要启用 nkeys 特性"));
+        }
         let policy = config.effective_tls_policy();
         let reconnect_max_delay = config.reconnect_max_delay;
         let connect_timeout = config.connect_timeout;
@@ -89,9 +94,11 @@ impl NatsPool {
         if config.ignore_discovered_servers {
             options = options.ignore_discovered_servers().retain_servers_order();
         }
+        #[cfg(feature = "nkeys")]
         if let Some(seed) = config.nkey_seed() {
             options = options.nkey(seed.to_string());
-        } else if let Some(token) = config.token() {
+        }
+        if let Some(token) = config.token() {
             options = options.token(token.to_string());
         } else if let Some((user, password)) = config.user_password() {
             options = options.user_and_password(user.to_string(), password.to_string());
@@ -293,6 +300,24 @@ fn jitter_seed() -> u64 {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[cfg(not(feature = "nkeys"))]
+    #[tokio::test]
+    async fn connect_without_nkeys_rejects_seed_without_disclosing_it() {
+        let seed = "test-only-private-seed";
+        let config = NatsConfig::builder()
+            .nkey_seed(seed)
+            .build()
+            .expect("单独提供 NKey seed 是合法配置");
+        let error = NatsPool::connect(config)
+            .await
+            .expect_err("当前构建未启用 NKey 认证");
+
+        assert!(matches!(error, NatsError::Unsupported(_)));
+        assert!(error.to_string().contains("nkeys"));
+        assert!(!error.to_string().contains(seed));
+        assert!(!format!("{error:?}").contains(seed));
+    }
 
     #[test]
     fn reconnect_delay_stays_within_jitter_band() {

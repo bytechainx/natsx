@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- NKey 认证由默认启用的 `nkeys` 特性提供。下游可设置 `default-features = false` 来移除经 `natsx` 引入的 `curve25519-dalek` 依赖。关闭该特性后，使用 NKey seed 建连会返回 `NatsError::Unsupported`。
+
 ## [0.2.0] - 2026-12-05
 
 ### 新增
