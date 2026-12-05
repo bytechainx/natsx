@@ -27,7 +27,7 @@
 //! | --- | --- |
 //! | [`NatsConfig`] / [`NatsConfigBuilder`] | 配置：`from_env` / `from_toml` / `validate` / `builder` |
 //! | [`TlsPolicy`] / [`url_is_loopback`] | TLS 策略与地址判定 |
-//! | [`NatsPool`] | `connect` / `new` / `publish` / `publish_with_headers` / `subscribe` / `request` / `ping` / `flush` / `health_check` / `stats` / `close` / `drain` |
+//! | [`NatsPool`] | `connect` / `new` / `publish` / `publish_with_headers` / `subscribe` / `queue_subscribe` / `request` / `ping` / `flush` / `health_check` / `stats` / `close` / `drain` |
 //! | [`NatsSubscription`] / [`NatsMessage`] | 订阅流（`next()` 或 `Stream`）与消息 |
 //! | [`NatsHealth`] / [`NatsPoolStats`] | 结构化健康与统计 |
 //! | [`JetStream`] | `publish` / `publish_json` / stream 管理 / `consumer` |
@@ -95,7 +95,7 @@ pub use pool::{
 };
 pub use validation::{
     validate_consumer_name, validate_operation_timeout, validate_publish_subject,
-    validate_stream_name, validate_subject,
+    validate_queue_group, validate_stream_name, validate_subject,
 };
 
 #[cfg(test)]
@@ -136,6 +136,7 @@ mod public_api_surface {
         assert!(url_is_loopback(DEFAULT_URL));
         assert!(validate_stream_name("EVENTS").is_ok());
         assert!(validate_subject("demo.subject").is_ok());
+        assert!(validate_queue_group("workers").is_ok());
         assert!(validate_publish_subject("demo.subject").is_ok());
         assert!(validate_consumer_name("worker").is_ok());
         assert!(validate_operation_timeout(std::time::Duration::from_secs(1)).is_ok());

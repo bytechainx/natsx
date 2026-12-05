@@ -13,7 +13,7 @@ use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
 use crate::error::{NatsError, NatsResult};
-use crate::validation::{validate_publish_subject, validate_subject};
+use crate::validation::{validate_publish_subject, validate_queue_group, validate_subject};
 
 use super::{NatsMessage, NatsPool, NatsSubscription, PublishMessage, SubscriptionTask};
 
@@ -218,17 +218,52 @@ impl NatsPool {
         validate_subject(subject)?;
         let client = self.ready_client()?.clone();
         let timeout = self.inner.config.operation_timeout;
-        // 慢消费者判定走独立超时（未配置时回退 operation_timeout）：channel 满时
-        // 转发任务的等待不应与服务端操作截止时间耦合，否则检测会被拖到 5~30s
-        let slow_timeout = self.inner.config.effective_slow_consumer_timeout();
 
-        let mut subscriber = tokio::time::timeout(timeout, client.subscribe(subject.to_string()))
+        let subscriber = tokio::time::timeout(timeout, client.subscribe(subject.to_string()))
             .await
             .map_err(|_| {
                 NatsError::timeout(format!("subscribe 超时（{}ms）", timeout.as_millis()))
             })?
             .map_err(|error| NatsError::backend(format!("subscribe 被驱动拒绝: {error}")))?;
 
+        self.spawn_subscription(subscriber)
+    }
+
+    /// 以 queue group 方式订阅 subject（同组内负载均衡消费；实时流，无历史回放）。
+    ///
+    /// # Errors
+    ///
+    /// `subject` 或 `queue_group` 非法、池未连接/已关闭、订阅或内部任务注册失败时返回错误。
+    pub async fn queue_subscribe(
+        &self,
+        subject: &str,
+        queue_group: &str,
+    ) -> NatsResult<NatsSubscription> {
+        validate_subject(subject)?;
+        validate_queue_group(queue_group)?;
+        let client = self.ready_client()?.clone();
+        let timeout = self.inner.config.operation_timeout;
+
+        let subscriber = tokio::time::timeout(
+            timeout,
+            client.queue_subscribe(subject.to_string(), queue_group.to_string()),
+        )
+        .await
+        .map_err(|_| {
+            NatsError::timeout(format!("queue_subscribe 超时（{}ms）", timeout.as_millis()))
+        })?
+        .map_err(|error| NatsError::backend(format!("queue_subscribe 被驱动拒绝: {error}")))?;
+
+        self.spawn_subscription(subscriber)
+    }
+
+    fn spawn_subscription(
+        &self,
+        mut subscriber: async_nats::Subscriber,
+    ) -> NatsResult<NatsSubscription> {
+        // 慢消费者判定走独立超时（未配置时回退 operation_timeout）：channel 满时
+        // 转发任务的等待不应与服务端操作截止时间耦合，否则检测会被拖到 5~30s
+        let slow_timeout = self.inner.config.effective_slow_consumer_timeout();
         let (tx, rx) = mpsc::channel(self.inner.config.subscription_capacity);
         let seq_base = self.inner.sub_seq.fetch_add(1, Ordering::Relaxed) << 32;
         let counter = Arc::new(AtomicU64::new(0));
