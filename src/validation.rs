@@ -7,6 +7,19 @@ use std::time::Duration;
 
 use crate::error::{NatsError, NatsResult};
 
+/// 校验非空且不含 ASCII 空白字符的协议标识（subject / queue_group 共用）。
+fn validate_token(value: &str, label: &str) -> NatsResult<()> {
+    if value.trim().is_empty() {
+        return Err(NatsError::config(format!("{label} 不能为空")));
+    }
+    if value.bytes().any(|b| b.is_ascii_whitespace()) {
+        return Err(NatsError::config(format!(
+            "{label} 不能包含空白字符: {value:?}"
+        )));
+    }
+    Ok(())
+}
+
 /// 校验 subject 的基本合法性：非空、无空白字符、无通配符占位残留。
 ///
 /// 通配符 `*`（单层）与 `>`（多层）是否合法取决于用途，
@@ -16,15 +29,16 @@ use crate::error::{NatsError, NatsResult};
 ///
 /// subject 为空、仅含空白或包含 ASCII 空白字符时返回 [`NatsError::Config`]。
 pub fn validate_subject(subject: &str) -> NatsResult<()> {
-    if subject.trim().is_empty() {
-        return Err(NatsError::config("subject 不能为空"));
-    }
-    if subject.bytes().any(|b| b.is_ascii_whitespace()) {
-        return Err(NatsError::config(format!(
-            "subject 不能包含空白字符: {subject:?}"
-        )));
-    }
-    Ok(())
+    validate_token(subject, "subject")
+}
+
+/// 校验 Core NATS queue group 名称：非空且不含 ASCII 空白字符。
+///
+/// # Errors
+///
+/// `queue_group` 为空、仅含空白或包含 ASCII 空白字符时返回 [`NatsError::Config`]。
+pub fn validate_queue_group(queue_group: &str) -> NatsResult<()> {
+    validate_token(queue_group, "queue_group")
 }
 
 /// 校验发布用 subject：在 [`validate_subject`] 之上禁止通配符 `*` 与 `>`。
@@ -114,6 +128,25 @@ mod tests {
         assert!(validate_subject("has space").is_err());
         assert!(validate_subject("tab\there").is_err());
         assert!(validate_subject("nl\nhere").is_err());
+    }
+
+    #[test]
+    fn queue_group_boundaries() {
+        assert!(validate_queue_group("workers").is_ok());
+        assert!(validate_queue_group("workers.v1").is_ok());
+        assert!(validate_queue_group("billing-group").is_ok());
+
+        for invalid in ["", "   ", "has space", "tab\there", "nl\nhere", "cr\rhere"] {
+            let error = validate_queue_group(invalid).expect_err("非法 queue_group 必须被拒绝");
+            assert!(
+                matches!(error, NatsError::Config(_)),
+                "{invalid:?}: {error}"
+            );
+            assert!(
+                error.to_string().contains("queue_group"),
+                "错误消息应包含 queue_group: {error}"
+            );
+        }
     }
 
     #[test]
