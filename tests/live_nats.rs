@@ -710,6 +710,7 @@ fn live_nats_pure_surface_assertions() {
         consumer_sequence: 1,
         delivery_attempts: 1,
         pending: 0,
+        published_unix_ns: None,
     };
     assert_eq!(metadata.stream, "S");
 }

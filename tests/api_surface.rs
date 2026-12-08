@@ -147,9 +147,11 @@ fn public_types_are_constructible_offline() {
         consumer_sequence: 2,
         delivery_attempts: 1,
         pending: 0,
+        published_unix_ns: Some(1_700_000_000_000_000_000),
     };
     assert_eq!(metadata.delivery_attempts, 1);
     assert_eq!(metadata.pending, 0);
+    assert_eq!(metadata.published_unix_ns, Some(1_700_000_000_000_000_000));
 
     let stream = StreamConfig::new("ORDERS", "orders.>");
     assert_eq!(stream.name, "ORDERS");

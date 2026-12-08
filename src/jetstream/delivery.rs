@@ -25,6 +25,8 @@ pub struct JetStreamDeliveryMetadata {
     pub delivery_attempts: u64,
     /// 服务端报告的待投递数。
     pub pending: u64,
+    /// 服务端记录的消息发布时间（Unix 纳秒）；超出 `i64` 范围时为 `None`。
+    pub published_unix_ns: Option<i64>,
 }
 
 /// 一次可显式确认的 JetStream 投递。
@@ -58,16 +60,7 @@ impl JetStreamDelivery {
                 "jetstream: 投递缺少合法的 JetStream 元数据: {error}"
             ))
         })?;
-        let delivery_attempts = u64::try_from(info.delivered)
-            .map_err(|_| NatsError::backend("jetstream: delivery attempts 不能为负"))?;
-        let metadata = JetStreamDeliveryMetadata {
-            stream: info.stream.to_string(),
-            consumer: info.consumer.to_string(),
-            stream_sequence: info.stream_sequence,
-            consumer_sequence: info.consumer_sequence,
-            delivery_attempts,
-            pending: info.pending,
-        };
+        let metadata = metadata_from_info(&info)?;
         Ok(Self {
             subject: raw.subject.to_string(),
             payload: raw.payload.clone(),
@@ -178,5 +171,88 @@ impl JetStreamDelivery {
                 })
         })
         .await
+    }
+}
+
+/// 从 `async_nats` 投递元信息安全提取稳定元数据（含发布纳秒时间戳）。
+fn metadata_from_info(
+    info: &async_nats::jetstream::message::Info<'_>,
+) -> NatsResult<JetStreamDeliveryMetadata> {
+    let delivery_attempts = u64::try_from(info.delivered)
+        .map_err(|_| NatsError::backend("jetstream: delivery attempts 不能为负"))?;
+    let published_unix_ns = i64::try_from(info.published.unix_timestamp_nanos()).ok();
+    Ok(JetStreamDeliveryMetadata {
+        stream: info.stream.to_string(),
+        consumer: info.consumer.to_string(),
+        stream_sequence: info.stream_sequence,
+        consumer_sequence: info.consumer_sequence,
+        delivery_attempts,
+        pending: info.pending,
+        published_unix_ns,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_info(
+        published_nanos: i128,
+        delivered: i64,
+    ) -> async_nats::jetstream::message::Info<'static> {
+        async_nats::jetstream::message::Info {
+            domain: None,
+            acc_hash: None,
+            stream: "ORDERS",
+            consumer: "worker",
+            stream_sequence: 42,
+            consumer_sequence: 7,
+            delivered,
+            pending: 3,
+            published: async_nats::datetime::from_nanos(published_nanos)
+                .expect("测试时间戳必须在 DateTime 合法范围内"),
+            token: None,
+        }
+    }
+
+    #[test]
+    fn metadata_from_info_extracts_exact_published_unix_ns() {
+        for nanos in [
+            0_i128,
+            1_700_000_000_123_456_789,
+            -1_000_000_001,
+            i128::from(i64::MAX),
+            i128::from(i64::MIN),
+        ] {
+            let info = sample_info(nanos, 2);
+            let meta = metadata_from_info(&info).expect("合法元信息应提取成功");
+            assert_eq!(meta.stream, "ORDERS");
+            assert_eq!(meta.consumer, "worker");
+            assert_eq!(meta.stream_sequence, 42);
+            assert_eq!(meta.consumer_sequence, 7);
+            assert_eq!(meta.delivery_attempts, 2);
+            assert_eq!(meta.pending, 3);
+            assert_eq!(meta.published_unix_ns, Some(nanos as i64));
+        }
+    }
+
+    #[test]
+    fn metadata_from_info_returns_none_when_published_ns_overflows_i64() {
+        let too_large = sample_info(i128::from(i64::MAX) + 1, 1);
+        let meta_large =
+            metadata_from_info(&too_large).expect("越界时间戳应降级为 None 而非 panic");
+        assert_eq!(meta_large.published_unix_ns, None);
+
+        let too_small = sample_info(i128::from(i64::MIN) - 1, 1);
+        let meta_small =
+            metadata_from_info(&too_small).expect("负向越界时间戳应降级为 None 而非 panic");
+        assert_eq!(meta_small.published_unix_ns, None);
+    }
+
+    #[test]
+    fn metadata_from_info_rejects_negative_delivery_attempts() {
+        let info = sample_info(1_700_000_000_000_000_000, -1);
+        let err = metadata_from_info(&info).expect_err("负数投递次数必须报错");
+        assert!(matches!(err, NatsError::Backend(_)));
     }
 }

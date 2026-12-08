@@ -203,6 +203,7 @@ mod tests {
             consumer_sequence: 22,
             delivery_attempts: 3,
             pending: 4,
+            published_unix_ns: Some(1_700_000_000_123_456_789),
         };
         assert_eq!(metadata.stream, "ORDERS");
         assert_eq!(metadata.consumer, "worker");
@@ -210,6 +211,7 @@ mod tests {
         assert_eq!(metadata.consumer_sequence, 22);
         assert_eq!(metadata.delivery_attempts, 3);
         assert_eq!(metadata.pending, 4);
+        assert_eq!(metadata.published_unix_ns, Some(1_700_000_000_123_456_789));
         let debug = format!("{metadata:?}");
         assert!(debug.contains("ORDERS"));
         assert!(debug.contains("worker"));
