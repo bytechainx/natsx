@@ -139,9 +139,10 @@ impl NatsPool {
                 "publish 后 flush 失败: {error}"
             )));
         }
-        self.inner
-            .published
-            .fetch_add(messages.len() as u64, Ordering::Relaxed);
+        self.inner.published.fetch_add(
+            u64::try_from(messages.len()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
         Ok(())
     }
 
@@ -158,7 +159,7 @@ impl NatsPool {
         values: &[T],
     ) -> NatsResult<()> {
         let mut messages = Vec::with_capacity(values.len());
-        for value in values.iter() {
+        for value in values {
             let payload = serde_json::to_vec(value)
                 .map_err(|error| NatsError::serialization(format!("JSON 序列化失败: {error}")))?;
             messages.push(PublishMessage::new(subject, payload));

@@ -1,4 +1,4 @@
-//! `natsx` —— NATS 适配器：Core NATS 发布/订阅 + JetStream 持久消费。
+//! `natsx` —— NATS 适配器：Core NATS 发布/订阅 + `JetStream` 持久消费。
 //!
 //! 本 crate 是零内部依赖的标准组件库，只依赖 crates.io 公开包，
 //! 可被任意 Rust 工程以源码或 git 依赖方式复用。
@@ -67,7 +67,8 @@
         clippy::unwrap_used,
         clippy::expect_used,
         clippy::panic,
-        clippy::unreachable
+        clippy::unreachable,
+        reason = "测试代码允许使用 unwrap/expect/panic/unreachable 以简化断言"
     )
 )]
 
@@ -151,6 +152,7 @@ mod public_api_surface {
     fn nats_pool_is_clone_and_reports_state() {
         let pool = NatsPool::new(NatsConfig::default()).expect("构造");
         let cloned = pool.clone();
+        assert!(!pool.is_connected());
         assert!(!cloned.is_connected());
         assert!(cloned.client().is_none());
         assert_eq!(cloned.stats(), NatsPoolStats::default());

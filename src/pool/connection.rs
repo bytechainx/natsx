@@ -44,7 +44,7 @@ impl NatsPool {
     /// # Errors
     ///
     /// 配置非法、建连失败、建连或首次 `flush` 超时时返回错误。
-    /// 关闭 `nkeys` 特性后，使用 NKey seed 建连会返回 [`NatsError::Unsupported`]。
+    /// 关闭 `nkeys` 特性后，使用 `NKey` seed 建连会返回 [`NatsError::Unsupported`]。
     pub async fn connect(config: NatsConfig) -> NatsResult<Self> {
         config.validate()?;
         #[cfg(not(feature = "nkeys"))]
@@ -160,7 +160,7 @@ impl NatsPool {
         let handles = self.take_tasks()?;
         tokio::time::timeout(
             self.inner.config.operation_timeout,
-            join_subscription_tasks(handles, true),
+            abort_and_join_subscription_tasks(handles),
         )
         .await
         .map_err(|_| NatsError::timeout("close 等待订阅任务退出超时"))??;
@@ -199,7 +199,7 @@ impl NatsPool {
 
         let handles = self.take_tasks()?;
         let remaining = deadline.saturating_sub(started.elapsed());
-        tokio::time::timeout(remaining, join_subscription_tasks(handles, true))
+        tokio::time::timeout(remaining, abort_and_join_subscription_tasks(handles))
             .await
             .map_err(|_| NatsError::timeout("drain 等待订阅任务退出超时"))??;
 
@@ -244,14 +244,11 @@ impl PoolInner {
     }
 }
 
-pub(super) async fn join_subscription_tasks(
+pub(super) async fn abort_and_join_subscription_tasks(
     tasks: Vec<JoinHandle<()>>,
-    abort: bool,
 ) -> NatsResult<()> {
-    if abort {
-        for task in &tasks {
-            task.abort();
-        }
+    for task in &tasks {
+        task.abort();
     }
     for task in tasks {
         match task.await {
@@ -277,7 +274,7 @@ fn reconnect_delay(attempt: usize, max_delay: Duration) -> Duration {
     let factor = 1u32.checked_shl(exponent).unwrap_or(u32::MAX);
     let base = Duration::from_millis(100).saturating_mul(factor);
     // 抖动系数 0.75 ~ 1.25（±25%）；封顶在抖动之后，保证不超过 max_delay
-    let jitter_factor = 750 + (jitter_seed() % 501) as u32;
+    let jitter_factor = 750 + u32::try_from(jitter_seed() % 501).unwrap_or(0);
     base.mul_f64(f64::from(jitter_factor) / 1000.0)
         .min(max_delay)
 }
@@ -288,7 +285,9 @@ fn jitter_seed() -> u64 {
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_nanos() & u128::from(u64::MAX)).unwrap_or(0)
+        });
     let mut state = nanos ^ counter.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     state ^= state << 13;
     state ^= state >> 7;

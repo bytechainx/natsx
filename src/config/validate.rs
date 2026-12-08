@@ -15,7 +15,7 @@ impl NatsConfig {
     /// 规则：
     /// - URL 非空、可被 `url` 解析、且不得内嵌 userinfo；
     /// - `user` / `password` 必须同时提供或同时缺省；
-    /// - `token` 与 `user/password`、NKey seed 互斥；NKey seed 与 `user/password` 互斥；
+    /// - `token` 与 `user/password`、`NKey` seed 互斥；`NKey` seed 与 `user/password` 互斥；
     /// - 非 loopback 地址必须使用 [`TlsPolicy::Require`]；
     /// - `tls_cert_file` / `tls_key_file` 必须成对出现且文件存在；
     /// - `tls_ca_file` 存在时必须可访问；

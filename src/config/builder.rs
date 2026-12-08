@@ -57,7 +57,7 @@ impl NatsConfigBuilder {
         self
     }
 
-    /// 设置 NKey seed。
+    /// 设置 `NKey` seed。
     #[must_use]
     pub fn nkey_seed(mut self, seed: impl Into<String>) -> Self {
         self.config.nkey_seed = Some(seed.into());
@@ -104,13 +104,21 @@ impl NatsConfigBuilder {
 
     /// 设置遗留 TLS 布尔开关。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "保持既有公开构建器 API 兼容，显式接收布尔开关设置 tls"
+    )]
     pub fn tls(mut self, enabled: bool) -> Self {
         self.config.tls = enabled;
         self
     }
 
-    /// 设置 JetStream 期望标志。
+    /// 设置 `JetStream` 期望标志。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "保持既有公开构建器 API 兼容，显式接收布尔开关设置 jetstream"
+    )]
     pub fn jetstream(mut self, enabled: bool) -> Self {
         self.config.jetstream = enabled;
         self
@@ -146,6 +154,10 @@ impl NatsConfigBuilder {
 
     /// 设置是否忽略服务端发现的地址。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "保持既有公开构建器 API 兼容，显式接收布尔开关设置 ignore_discovered_servers"
+    )]
     pub fn ignore_discovered_servers(mut self, ignore: bool) -> Self {
         self.config.ignore_discovered_servers = ignore;
         self

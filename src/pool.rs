@@ -10,7 +10,7 @@
 //!
 //! - `publish` 在返回前执行一次 `flush`，调用方看到 `Ok` 时消息已离开客户端缓冲；
 //! - 未连接（仅 `new`）或已关闭的池，所有数据面操作返回 [`NatsError::Connection`]；
-//! - 订阅是实时流，**无历史回放**；需要回放请使用 JetStream。
+//! - 订阅是实时流，**无历史回放**；需要回放请使用 `JetStream`。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -55,7 +55,7 @@ pub struct NatsHealth {
     pub server: String,
     /// 最近一次 `flush` 往返耗时（毫秒）；未连接时为 0。
     pub rtt_ms: f64,
-    /// 服务端是否声明支持 JetStream。
+    /// 服务端是否声明支持 `JetStream`。
     ///
     /// 服务端信息不可用时为 `false`，表示**未知**而非已证否。
     pub jetstream: bool,
@@ -191,8 +191,9 @@ impl NatsSubscription {
         while messages.len() < max_messages {
             match self.rx.try_recv() {
                 Ok(message) => messages.push(message),
-                Err(mpsc::error::TryRecvError::Empty)
-                | Err(mpsc::error::TryRecvError::Disconnected) => break,
+                Err(mpsc::error::TryRecvError::Empty | mpsc::error::TryRecvError::Disconnected) => {
+                    break
+                }
             }
         }
         Ok(Some(messages))
@@ -297,7 +298,7 @@ impl NatsPool {
         self.ping().await.map(|_| ())
     }
 
-    /// 结构化健康检查：通过主动 [`NatsPool::ping`] 返回连接状态、服务端信息、往返耗时与 JetStream 可用性。
+    /// 结构化健康检查：通过主动 [`NatsPool::ping`] 返回连接状态、服务端信息、往返耗时与 `JetStream` 可用性。
     ///
     /// 相较只看本地状态的 [`NatsPool::is_connected`]，本方法会真实向服务端执行 `flush` 探测。
     ///
@@ -408,7 +409,7 @@ mod tests {
     use super::*;
     // 数据面与关停的私有辅助/依赖下沉到子模块后，测试按需显式引入（写在测试模块内，
     // 避免在非测试构建里产生 unused import）。
-    use super::connection::join_subscription_tasks;
+    use super::connection::abort_and_join_subscription_tasks;
     use crate::config::NatsConfig;
     use futures_util::StreamExt;
 
@@ -587,7 +588,7 @@ mod tests {
         while !task.is_finished() {
             tokio::task::yield_now().await;
         }
-        let error = join_subscription_tasks(vec![task], true)
+        let error = abort_and_join_subscription_tasks(vec![task])
             .await
             .expect_err("任务 panic 必须作为关停错误上报");
         assert!(matches!(error, NatsError::Connection(_)));

@@ -2,12 +2,14 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    clippy::missing_assert_message,
+    reason = "E2E 集成测试及辅助函数允许使用 unwrap/expect/panic/unreachable 及无附言断言"
 )]
 //! E2E：
 //! 1. 离线失败路径（默认随 `cargo test --test e2e_nats` 跑）
 //! 2. 真连全程（`#[ignore]`）：`from_env` → 建连 → health/ping → Core 往返
-//!    → request-reply → JetStream 发布/拉取/ack → 删自建 stream → close
+//!    → request-reply → `JetStream` 发布/拉取/ack → 删自建 stream → close
 //!
 //! 凭据只从环境读取（`FOUNDATIONX_NATSX_*` 优先，兼容 `FOUNDATIONX_NATS_*`）。
 //! 本机注入只认工作区根 `.config/natsx.env`（禁止入库、禁止跨工作区读 opsstack / xhyper secrets）。
@@ -266,7 +268,7 @@ mod cover {
         EXECUTED.get_or_init(|| Mutex::new(BTreeSet::new()))
     }
 
-    pub fn hit(kind: &'static str, id: &'static str) {
+    pub(super) fn hit(kind: &'static str, id: &'static str) {
         assert!(
             super::E2E_MANIFEST
                 .iter()
@@ -660,7 +662,7 @@ async fn core_pubsub(pool: &NatsPool) {
         m2.headers
             .as_ref()
             .and_then(|h| h.get("x-batch"))
-            .map(|v| v.as_str()),
+            .map(async_nats::HeaderValue::as_str),
         Some("1")
     );
 
@@ -670,7 +672,7 @@ async fn core_pubsub(pool: &NatsPool) {
         .await
         .expect("publish_batch_json");
     hit("fn", "NatsPool::publish_batch_json");
-    for expected in values.iter() {
+    for expected in &values {
         let msg = tokio::time::timeout(Duration::from_secs(5), batch_sub.next())
             .await
             .expect("json batch timeout")
@@ -733,9 +735,9 @@ async fn jetstream_roundtrip(pool: &NatsPool) -> NatsResult<()> {
     outcome
 }
 
-/// JetStream 扩展往返：覆盖 `get_or_create_stream` / `purge_stream` /
+/// `JetStream` 扩展往返：覆盖 `get_or_create_stream` / `purge_stream` /
 /// `create_pull_consumer` / `get_pull_consumer` / `next_batch` 与
-/// `JetStreamDelivery` 的 metadata/subject/nak/progress/term/double_ack、
+/// `JetStreamDelivery` 的 `metadata/subject/nak/progress/term/double_ack`、
 /// `JetStream::context` / `from_client` / `operation_timeout` / `with_operation_timeout`。
 async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
     let js = JetStream::from_pool(pool)?;
@@ -755,7 +757,7 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         let _ctx = js2.context();
 
         // from_client（用同一底层 client 再构造一次）
-        let cloned = JetStream::from_client(js2.context().client().clone());
+        let cloned = JetStream::from_client(js2.context().client());
         let _ = cloned.operation_timeout();
 
         // create_pull_consumer / get_pull_consumer（显式拉取消费者）
@@ -788,7 +790,7 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         let first = iter.next().expect("batch 首条");
         let meta = first.metadata();
         assert_eq!(meta.stream, stream.as_str());
-        assert!(!first.subject().is_empty());
+        assert_ne!(first.subject(), "");
         let _ = meta.consumer;
         let _ = meta.delivery_attempts;
         let _ = meta.stream_sequence;

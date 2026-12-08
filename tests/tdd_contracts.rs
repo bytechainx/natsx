@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! TDD 行为契约（特性 002）：逐公开入口先红后绿。
 //!
@@ -10,25 +11,25 @@
 //! 的 natsx 节。2026-12-03 新增入口中，首轮实测了 `NatsPool::publish_batch_messages` 的变异。
 //! `NatsPool::publish_batch`、`NatsPool::publish_batch_json`、`PublishMessage::new` 和
 //! `PublishMessage::with_headers` 有离线断言，尚未实测变异。
-//! `tests/tdd_live_contracts.rs` 覆盖 JetStream 批量发布、前缀清除、发布序列、
+//! `tests/tdd_live_contracts.rs` 覆盖 `JetStream` 批量发布、前缀清除、发布序列、
 //! stream 序列字段及两类订阅的批量读取。首轮实测了前缀清除与发布序列两项变异。
 //! 三项实测变异和对应断言见 `docs/goal-acceptance-2026-12-04.md`。
-//!
-//! // TDD-PROBE: NatsConfig::from_env | 变异：lookup_env 不再让规范前缀优先于兼容前缀 | 红=from_env_prefers_canonical_prefix | 绿=from_env_prefers_canonical_prefix
-//! // TDD-PROBE: NatsConfig::from_toml | 变异：reject_secret_keys 不再拒绝 password | 红=from_toml_parses_and_rejects_secrets | 绿=from_toml_parses_and_rejects_secrets
-//! // TDD-PROBE: NatsConfig::validate | 变异：去掉「非 loopback 必须 Require」这条 guard | 红=validate_fail_closed_matrix | 绿=validate_fail_closed_matrix
-//! // TDD-PROBE: NatsPool::connect | 变异：connect 不执行 validate | 红=connect_refused_is_retryable_and_bounded | 绿=connect_refused_is_retryable_and_bounded
-//! // TDD-PROBE: NatsPool::publish | 变异：publish 不再校验发布 subject | 红=publish_validates_subject_and_connection | 绿=publish_validates_subject_and_connection
-//! // TDD-PROBE: NatsPool::subscribe | 变异：subscribe 不再校验 subject | 红=subscribe_validates_subject_and_connection | 绿=subscribe_validates_subject_and_connection
-//! // TDD-PROBE: NatsPool::request | 变异：request 接受零 deadline | 红=request_validates_deadline_and_connection | 绿=request_validates_deadline_and_connection
-//! // TDD-PROBE: NatsPool::ping | 变异：未连接池的 ping 返回 Ok(Duration::ZERO) | 红=ping_requires_connection | 绿=ping_requires_connection
-//! // TDD-PROBE: NatsPool::health_check | 变异：未连接时 health_check 报 Err 而非结构化 false | 红=health_check_is_structured_when_disconnected | 绿=health_check_is_structured_when_disconnected
-//! // TDD-PROBE: NatsError::is_retryable | 变异：把 Timeout 从可重试集合移除（重试分类反转） | 红=is_retryable_classification_is_conservative | 绿=is_retryable_classification_is_conservative
-//! // TDD-PROBE: NatsPool::publish_batch | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
-//! // TDD-PROBE: NatsPool::publish_batch_messages | 变异：跳过逐条 subject 校验 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
-//! // TDD-PROBE: NatsPool::publish_batch_json | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
-//! // TDD-PROBE: PublishMessage::new | 变异：构造时将载荷替换为空字节串 | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
-//! // TDD-PROBE: PublishMessage::with_headers | 变异：丢弃 headers | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
+
+// TDD-PROBE: NatsConfig::from_env | 变异：lookup_env 不再让规范前缀优先于兼容前缀 | 红=from_env_prefers_canonical_prefix | 绿=from_env_prefers_canonical_prefix
+// TDD-PROBE: NatsConfig::from_toml | 变异：reject_secret_keys 不再拒绝 password | 红=from_toml_parses_and_rejects_secrets | 绿=from_toml_parses_and_rejects_secrets
+// TDD-PROBE: NatsConfig::validate | 变异：去掉「非 loopback 必须 Require」这条 guard | 红=validate_fail_closed_matrix | 绿=validate_fail_closed_matrix
+// TDD-PROBE: NatsPool::connect | 变异：connect 不执行 validate | 红=connect_refused_is_retryable_and_bounded | 绿=connect_refused_is_retryable_and_bounded
+// TDD-PROBE: NatsPool::publish | 变异：publish 不再校验发布 subject | 红=publish_validates_subject_and_connection | 绿=publish_validates_subject_and_connection
+// TDD-PROBE: NatsPool::subscribe | 变异：subscribe 不再校验 subject | 红=subscribe_validates_subject_and_connection | 绿=subscribe_validates_subject_and_connection
+// TDD-PROBE: NatsPool::request | 变异：request 接受零 deadline | 红=request_validates_deadline_and_connection | 绿=request_validates_deadline_and_connection
+// TDD-PROBE: NatsPool::ping | 变异：未连接池的 ping 返回 Ok(Duration::ZERO) | 红=ping_requires_connection | 绿=ping_requires_connection
+// TDD-PROBE: NatsPool::health_check | 变异：未连接时 health_check 报 Err 而非结构化 false | 红=health_check_is_structured_when_disconnected | 绿=health_check_is_structured_when_disconnected
+// TDD-PROBE: NatsError::is_retryable | 变异：把 Timeout 从可重试集合移除（重试分类反转） | 红=is_retryable_classification_is_conservative | 绿=is_retryable_classification_is_conservative
+// TDD-PROBE: NatsPool::publish_batch | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
+// TDD-PROBE: NatsPool::publish_batch_messages | 变异：跳过逐条 subject 校验 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
+// TDD-PROBE: NatsPool::publish_batch_json | 变异：空批返回成功 | 红=core_batch_rejects_invalid_inputs | 绿=core_batch_rejects_invalid_inputs
+// TDD-PROBE: PublishMessage::new | 变异：构造时将载荷替换为空字节串 | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
+// TDD-PROBE: PublishMessage::with_headers | 变异：丢弃 headers | 红=publish_message_preserves_payload_and_headers | 绿=publish_message_preserves_payload_and_headers
 
 use std::ffi::OsString;
 use std::sync::Mutex;
@@ -98,7 +99,9 @@ impl Drop for EnvGuard {
 /// 入口 `NatsConfig::from_env`：规范前缀优先于兼容前缀，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_prefers_canonical_prefix() {
-    let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let _lock = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _env = EnvGuard::clear();
     let legacy_url = format!("{ENV_LEGACY_PREFIX}URL");
     let legacy_user = format!("{ENV_LEGACY_PREFIX}USER");
@@ -300,7 +303,11 @@ async fn health_check_is_structured_when_disconnected() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
     assert!(!health.connected, "未连接不得标记 connected");
-    assert_eq!(health.rtt_ms, 0.0, "未连接时不得伪报 RTT");
+    assert_eq!(
+        health.rtt_ms.to_bits(),
+        0.0_f64.to_bits(),
+        "未连接时不得伪报 RTT"
+    );
     assert!(
         health.server.is_empty(),
         "服务端信息不可用时必须为空串，不得编造地址: {:?}",
@@ -338,12 +345,12 @@ fn is_retryable_classification_is_conservative() {
 async fn core_batch_rejects_invalid_inputs() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
     assert!(matches!(
-        pool.publish_batch("orders.created", [] as [&str; 0]).await,
+        pool.publish_batch("orders.created", Vec::<&str>::new())
+            .await,
         Err(NatsError::Config(_))
     ));
     assert!(matches!(
-        pool.publish_batch_json("orders.created", &[] as &[u8])
-            .await,
+        pool.publish_batch_json::<u8>("orders.created", &[]).await,
         Err(NatsError::Config(_))
     ));
     assert!(
@@ -377,7 +384,7 @@ fn publish_message_preserves_payload_and_headers() {
             .headers
             .as_ref()
             .and_then(|headers| headers.get("X-Probe"))
-            .map(|value| value.as_str()),
+            .map(async_nats::HeaderValue::as_str),
         Some("one")
     );
 }

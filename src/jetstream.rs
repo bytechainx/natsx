@@ -1,4 +1,4 @@
-//! JetStream 薄封装：持久发布（带 ack）、stream 管理、显式确认 pull consumer。
+//! `JetStream` 薄封装：持久发布（带 ack）、stream 管理、显式确认 pull consumer。
 //!
 //! # 覆盖范围
 //!
@@ -34,7 +34,7 @@ mod types;
 pub use delivery::{JetStreamDelivery, JetStreamDeliveryMetadata};
 pub use types::{JetStreamConsumerConfig, PullConsumerConfig, StreamConfig, StreamInfo};
 
-/// JetStream 上下文包装（可克隆，内部共享 `async-nats` 上下文）。
+/// `JetStream` 上下文包装（可克隆，内部共享 `async-nats` 上下文）。
 #[derive(Clone)]
 pub struct JetStream {
     context: async_nats::jetstream::Context,
@@ -49,7 +49,7 @@ impl std::fmt::Debug for JetStream {
     }
 }
 
-/// JetStream pull consumer 的稳定消费面。
+/// `JetStream` pull consumer 的稳定消费面。
 #[derive(Clone)]
 pub struct JetStreamConsumer {
     inner: async_nats::jetstream::consumer::Consumer<async_nats::jetstream::consumer::pull::Config>,

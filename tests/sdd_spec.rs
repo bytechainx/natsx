@@ -2,15 +2,16 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! SDD 规格对照（特性 002）：把 `docs/标准.md` 的章节条款转成可执行断言。
-//!
-//! // SPEC-MAP: S-1 | 1. 定位 | assert_positioning
-//! // SPEC-MAP: S-2 | 2. 配置治理 | assert_config_governance
-//! // SPEC-MAP: S-3 | 3. TLS 策略（fail-closed） | assert_tls_policy_fail_closed
-//! // SPEC-MAP: S-4 | 4. 连接与消费 | assert_connection_and_consumption
-//! // SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
+
+// SPEC-MAP: S-1 | 1. 定位 | assert_positioning
+// SPEC-MAP: S-2 | 2. 配置治理 | assert_config_governance
+// SPEC-MAP: S-3 | 3. TLS 策略（fail-closed） | assert_tls_policy_fail_closed
+// SPEC-MAP: S-4 | 4. 连接与消费 | assert_connection_and_consumption
+// SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
 
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ use natsx::{
 fn assert_send_sync<T: Send + Sync>() {}
 fn assert_type<T>() {}
 
-/// S-1：定位——Core NATS 发布/订阅 + JetStream 持久消费 + TLS 策略 + 连接池 + 结构化健康；
+/// S-1：定位——Core NATS 发布/订阅 + `JetStream` 持久消费 + TLS 策略 + 连接池 + 结构化健康；
 /// 零内部依赖，且不实现服务端 / K-V·Object Store 高层封装。
 #[test]
 fn assert_positioning() {
@@ -138,7 +139,10 @@ fn assert_config_governance() {
 fn assert_tls_policy_fail_closed() {
     assert_eq!(TlsPolicy::default(), TlsPolicy::Prefer);
     assert!(url_is_loopback(DEFAULT_URL));
-    assert!(NatsConfig::default().effective_tls_policy() == TlsPolicy::Prefer);
+    assert_eq!(
+        NatsConfig::default().effective_tls_policy(),
+        TlsPolicy::Prefer
+    );
 
     let mut remote = NatsConfig::default();
     remote.url = "nats://nats.example.com:4222".into();
@@ -172,7 +176,7 @@ fn assert_tls_policy_fail_closed() {
 
     // 自定义 CA 必须可访问；策略字符串解析不区分大小写。
     assert!(TlsPolicy::parse("REQUIRE").is_ok());
-    assert!(TlsPolicy::parse("off").expect("别名") == TlsPolicy::Disable);
+    assert_eq!(TlsPolicy::parse("off").expect("别名"), TlsPolicy::Disable);
     assert!(TlsPolicy::parse("nonsense").is_err());
     assert!(
         NatsConfig::builder()
@@ -230,8 +234,7 @@ async fn assert_connection_and_consumption() {
         Err(NatsError::Config(_))
     ));
     assert!(matches!(
-        pool.publish_batch_json("orders.created", &[] as &[u8])
-            .await,
+        pool.publish_batch_json::<u8>("orders.created", &[]).await,
         Err(NatsError::Config(_))
     ));
     // 前缀清除 filter 采用订阅规则，序列边界可直接作为 u64 截点使用。
@@ -242,7 +245,7 @@ async fn assert_connection_and_consumption() {
     // 健康与统计是结构化数据。
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
     assert!(!health.connected);
-    assert_eq!(health.rtt_ms, 0.0);
+    assert_eq!(health.rtt_ms.to_bits(), 0.0_f64.to_bits());
     assert!(health.detail.contains("已关闭"), "detail={}", health.detail);
     let stats = pool.stats();
     assert!(stats.closed);

@@ -1,4 +1,4 @@
-//! JetStream 的公开配置与信息类型：stream 概要、stream 配置与 consumer 配置。
+//! `JetStream` 的公开配置与信息类型：stream 概要、stream 配置与 consumer 配置。
 //!
 //! 这些类型只承载数据与纯校验（[`JetStreamConsumerConfig::validate`]），
 //! 不接触网络，因此可离线测试。
@@ -39,7 +39,7 @@ pub struct StreamConfig {
 }
 
 impl StreamConfig {
-    /// 单 subject stream（默认保留 10_000 条消息）。
+    /// 单 subject stream（默认保留 `10_000` 条消息）。
     #[must_use]
     pub fn new(name: impl Into<String>, subject: impl Into<String>) -> Self {
         Self {
@@ -91,7 +91,7 @@ impl PullConsumerConfig {
     }
 }
 
-/// 显式确认的 JetStream consumer 配置。
+/// 显式确认的 `JetStream` consumer 配置。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JetStreamConsumerConfig {
     /// durable 名（`None` = ephemeral）。

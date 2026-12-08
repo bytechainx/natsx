@@ -45,7 +45,7 @@ impl JetStream {
         }
     }
 
-    /// 底层 `async-nats` JetStream 上下文（高级逃生口）。
+    /// 底层 `async-nats` `JetStream` 上下文（高级逃生口）。
     #[must_use]
     pub fn context(&self) -> &async_nats::jetstream::Context {
         &self.context
@@ -57,7 +57,7 @@ impl JetStream {
         self.operation_timeout
     }
 
-    /// 覆盖 JetStream 管理与发布操作的调用侧截止时间。
+    /// 覆盖 `JetStream` 管理与发布操作的调用侧截止时间。
     ///
     /// # Errors
     ///
@@ -83,7 +83,7 @@ impl JetStream {
         self.publish(subject, payload).await
     }
 
-    /// 发布消息并等待 JetStream ack。
+    /// 发布消息并等待 `JetStream` ack。
     ///
     /// # Errors
     ///
@@ -108,7 +108,7 @@ impl JetStream {
         .await
     }
 
-    /// 发布消息并等待 JetStream ack，返回消息的 **stream 全局 sequence**。
+    /// 发布消息并等待 `JetStream` ack，返回消息的 **stream 全局 sequence**。
     ///
     /// 与 [`JetStream::publish`] 同语义，区别只在把 ack 中的 `seq`
     /// 透出给调用方——共享 stream 上 `messages` 计数不等于 sequence，
@@ -227,7 +227,7 @@ impl JetStream {
         values: &[T],
     ) -> NatsResult<()> {
         let mut messages = Vec::with_capacity(values.len());
-        for value in values.iter() {
+        for value in values {
             let payload = serde_json::to_vec(value)
                 .map_err(|error| NatsError::serialization(format!("JSON 序列化失败: {error}")))?;
             messages.push(PublishMessage::new(subject, payload));
@@ -241,7 +241,7 @@ impl JetStream {
     ///
     /// 配置非法或服务端拒绝时返回错误。
     pub async fn create_stream(&self, config: StreamConfig) -> NatsResult<()> {
-        let js_config = self.stream_config(&config)?;
+        let js_config = Self::stream_config(&config)?;
         run_bounded_command(self.operation_timeout, "create_stream", async {
             self.context
                 .create_stream(js_config)
@@ -260,7 +260,7 @@ impl JetStream {
     ///
     /// 配置非法或服务端拒绝时返回错误。
     pub async fn get_or_create_stream(&self, config: StreamConfig) -> NatsResult<()> {
-        let js_config = self.stream_config(&config)?;
+        let js_config = Self::stream_config(&config)?;
         run_bounded_command(self.operation_timeout, "get_or_create_stream", async {
             self.context
                 .get_or_create_stream(js_config)
@@ -482,10 +482,7 @@ impl JetStream {
     }
 
     /// 校验并把 [`StreamConfig`] 转换为底层配置。
-    fn stream_config(
-        &self,
-        config: &StreamConfig,
-    ) -> NatsResult<async_nats::jetstream::stream::Config> {
+    fn stream_config(config: &StreamConfig) -> NatsResult<async_nats::jetstream::stream::Config> {
         validate_stream_create(config)?;
         Ok(async_nats::jetstream::stream::Config {
             name: config.name.clone(),

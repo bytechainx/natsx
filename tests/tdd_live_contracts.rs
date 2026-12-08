@@ -2,9 +2,11 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    clippy::panic_in_result_fn,
+    reason = "live 集成测试返回 NatsResult 以配合 ? 语法，同时允许使用断言与 panic 辅助宏"
 )]
-//! 用独立测试进程验证需要真实 NATS 与 JetStream 的行为契约。
+//! 用独立测试进程验证需要真实 NATS 与 `JetStream` 的行为契约。
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -85,10 +87,7 @@ async fn live_batch_read_write_contract() -> NatsResult<()> {
     assert_eq!(messages_after_invalid, 1, "非法批次不应持久化任何元素");
     assert!(matches!(js_zero, Some(NatsError::Config(_))));
     assert_eq!(
-        payloads
-            .iter()
-            .map(|bytes| bytes.as_ref())
-            .collect::<Vec<_>>(),
+        payloads.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
         [b"core".as_slice(), b"batch", b"headers", b"42"]
     );
     Ok(())

@@ -62,7 +62,7 @@ pub const ENV_USERNAME: &str = "FOUNDATIONX_NATSX_USERNAME";
 pub const ENV_PASSWORD: &str = "FOUNDATIONX_NATSX_PASSWORD";
 /// `FOUNDATIONX_NATSX_TOKEN`：认证 token（敏感）。
 pub const ENV_TOKEN: &str = "FOUNDATIONX_NATSX_TOKEN";
-/// `FOUNDATIONX_NATSX_NKEY_SEED`：NKey seed（敏感）。
+/// `FOUNDATIONX_NATSX_NKEY_SEED`：`NKey` seed（敏感）。
 pub const ENV_NKEY_SEED: &str = "FOUNDATIONX_NATSX_NKEY_SEED";
 /// `FOUNDATIONX_NATSX_NAME`：客户端名。
 pub const ENV_NAME: &str = "FOUNDATIONX_NATSX_NAME";
@@ -76,7 +76,7 @@ pub const ENV_TLS_CA_FILE: &str = "FOUNDATIONX_NATSX_TLS_CA_FILE";
 pub const ENV_TLS_CERT_FILE: &str = "FOUNDATIONX_NATSX_TLS_CERT_FILE";
 /// `FOUNDATIONX_NATSX_TLS_KEY_FILE`：mTLS 客户端私钥（PEM）。
 pub const ENV_TLS_KEY_FILE: &str = "FOUNDATIONX_NATSX_TLS_KEY_FILE";
-/// `FOUNDATIONX_NATSX_JETSTREAM`：是否期望使用 JetStream。
+/// `FOUNDATIONX_NATSX_JETSTREAM`：是否期望使用 `JetStream`。
 pub const ENV_JETSTREAM: &str = "FOUNDATIONX_NATSX_JETSTREAM";
 /// `FOUNDATIONX_NATSX_CONNECT_TIMEOUT_MS`：连接超时（毫秒）。
 pub const ENV_CONNECT_TIMEOUT_MS: &str = "FOUNDATIONX_NATSX_CONNECT_TIMEOUT_MS";
@@ -110,11 +110,11 @@ pub struct NatsConfig {
     password: Option<String>,
     /// 认证 token（敏感，不进入 `Debug`）。
     token: Option<String>,
-    /// NKey seed（敏感，不进入 `Debug`）。
+    /// `NKey` seed（敏感，不进入 `Debug`）。
     nkey_seed: Option<String>,
     /// 连接超时。
     pub connect_timeout: Duration,
-    /// Core NATS / JetStream 操作截止时间。
+    /// Core NATS / `JetStream` 操作截止时间。
     pub operation_timeout: Duration,
     /// 慢消费者判定超时：订阅转发任务等待下游接收单条消息的上限。
     ///
@@ -247,7 +247,7 @@ impl NatsConfig {
         self.token.as_deref()
     }
 
-    /// NKey seed（敏感）。
+    /// `NKey` seed（敏感）。
     #[must_use]
     pub fn nkey_seed(&self) -> Option<&str> {
         self.nkey_seed.as_deref()

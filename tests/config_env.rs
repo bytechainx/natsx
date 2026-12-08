@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! 配置校验、环境变量加载、TLS 策略选择与敏感字段脱敏。
 
@@ -72,10 +73,18 @@ impl EnvScope {
         Self { restore }
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "通过借用 &mut self 在类型层面约束仅在 EnvScope 生命周期内修改环境变量"
+    )]
     fn set(&mut self, key: &str, value: &str) {
         std::env::set_var(key, value);
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "通过借用 &mut self 在类型层面约束仅在 EnvScope 生命周期内修改环境变量"
+    )]
     fn unset(&mut self, key: &str) {
         std::env::remove_var(key);
     }

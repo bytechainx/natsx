@@ -2,7 +2,9 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    clippy::missing_assert_message,
+    reason = "live 集成测试及辅助函数允许使用 unwrap/expect/panic/unreachable 及无附言断言"
 )]
 //! live 真连服（natsx）：覆盖全部公开接口，需先注入工作区根 `.config/natsx.env`。
 //!
@@ -156,7 +158,7 @@ async fn live_nats_request_reply() {
     assert!(pool.stats().closed, "close 后必须标记 closed");
 }
 
-/// from_env / Builder 全字段构造 / 访问器 / Debug 脱敏（真凭据不落日志）→ 真连。
+/// `from_env` / Builder 全字段构造 / 访问器 / Debug 脱敏（真凭据不落日志）→ 真连。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_config_builder_surface_and_debug_redaction() {
@@ -286,8 +288,8 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
     assert!(pool.stats().closed);
 }
 
-/// publish_with_headers（headers 往返）/ publish_json（载荷即 JSON 序列化结果）/
-/// NatsSubscription 作为 Stream 消费 / drain 优雅关停。
+/// `publish_with_headers`（headers 往返）/ `publish_json`（载荷即 JSON 序列化结果）/
+/// `NatsSubscription` 作为 Stream 消费 / drain 优雅关停。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_headers_json_stream_and_drain() {
@@ -371,7 +373,7 @@ async fn live_nats_request_no_responders_maps_backend() {
     pool.close().await.expect("close 必须成功");
 }
 
-/// 慢消费者计数：单条缓冲 + 500ms 判定超时，下游不接收时必须计入 slow_consumers。
+/// 慢消费者计数：单条缓冲 + 500ms 判定超时，下游不接收时必须计入 `slow_consumers`。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_slow_consumer_accounting() {
@@ -503,8 +505,8 @@ async fn live_nats_invalid_token_fails_closed() {
     );
 }
 
-/// JetStream stream 生命周期：from_pool / with_operation_timeout / create（重复失败）/
-/// get_or_create（幂等）/ get_stream / publish / publish_json / purge / from_client / delete。
+/// `JetStream` stream 生命周期：`from_pool` / `with_operation_timeout` / create（重复失败）/
+/// `get_or_create`（幂等）/ `get_stream` / publish / `publish_json` / purge / `from_client` / delete。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务、JetStream 与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_jetstream_stream_lifecycle() {
@@ -589,9 +591,9 @@ async fn jetstream_stream_scenario(
     Ok(())
 }
 
-/// JetStream 消费确认语义：create_pull_consumer / get_pull_consumer / consumer /
-/// info / pending / next_timeout（空拉与零值）/ next_batch / double_ack /
-/// progress + nak（重投且 delivery_attempts 递增）/ ack / term（不再重投）。
+/// `JetStream` 消费确认语义：`create_pull_consumer` / `get_pull_consumer` / consumer /
+/// info / pending / `next_timeout`（空拉与零值）/ `next_batch` / `double_ack` /
+/// progress + nak（重投且 `delivery_attempts` 递增）/ ack / term（不再重投）。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务、JetStream 与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_jetstream_consumer_delivery_semantics() {
@@ -709,8 +711,8 @@ async fn jetstream_consumer_scenario(
     Ok(())
 }
 
-/// 离线纯面顺带断言：常量、校验函数、TLS 策略解析、错误分类面、from_toml、
-/// JetStream 配置构造器与值类型（这些路径不触网；详细单测见 src/ 与 tests/ 各文件）。
+/// 离线纯面顺带断言：常量、校验函数、TLS 策略解析、错误分类面、`from_toml`、
+/// `JetStream` 配置构造器与值类型（这些路径不触网；详细单测见 src/ 与 tests/ 各文件）。
 #[test]
 #[ignore = "随 live 套件一起执行"]
 fn live_nats_pure_surface_assertions() {

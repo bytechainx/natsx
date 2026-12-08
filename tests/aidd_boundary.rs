@@ -2,22 +2,23 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! AIDD 对抗 / 边界用例（特性 002）。
 //!
 //! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
-//!
-//! // AIDD: TOML 承载 password/token/nkey_seed/jwt 四种敏感字段 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 敏感字段禁入 TOML 且错误不得回显 | 结论=保留
-//! // AIDD: URL 内嵌 userinfo | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 URL 内嵌 userinfo 同脱敏 / §3 fail-closed | 结论=保留
-//! // AIDD: token 与 user/password 同时提供、token 为空串 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 认证材料互斥与 fail-fast | 结论=保留
-//! // AIDD: 非 loopback 配 Disable/Prefer | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 拒绝「非 loopback + 非 Require」 | 结论=保留
-//! // AIDD: 零容量 / 零重连 / 零超时 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 有界队列与必备超时 | 结论=保留
-//! // AIDD: subject 空白/制表/换行与超长 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 subject 校验先于协议层 | 结论=保留
-//! // AIDD: stream/consumer 名含点号或通配符 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 名称校验与服务端约束对齐 | 结论=保留
-//! // AIDD: mTLS 只给 cert 或只给 key、CA 路径不存在 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 TLS 材料必须成对且可访问 | 结论=保留
-//! // AIDD: 未连接池的全部数据面入口 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 未连接/已关闭 fail-closed 不 panic | 结论=保留
-//! // AIDD: TOML 错误回显承载凭据的源码行 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误消息不得回显敏感值 | 结论=保留
+
+// AIDD: TOML 承载 password/token/nkey_seed/jwt 四种敏感字段 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 敏感字段禁入 TOML 且错误不得回显 | 结论=保留
+// AIDD: URL 内嵌 userinfo | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 URL 内嵌 userinfo 同脱敏 / §3 fail-closed | 结论=保留
+// AIDD: token 与 user/password 同时提供、token 为空串 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 认证材料互斥与 fail-fast | 结论=保留
+// AIDD: 非 loopback 配 Disable/Prefer | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 拒绝「非 loopback + 非 Require」 | 结论=保留
+// AIDD: 零容量 / 零重连 / 零超时 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 有界队列与必备超时 | 结论=保留
+// AIDD: subject 空白/制表/换行与超长 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 subject 校验先于协议层 | 结论=保留
+// AIDD: stream/consumer 名含点号或通配符 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 名称校验与服务端约束对齐 | 结论=保留
+// AIDD: mTLS 只给 cert 或只给 key、CA 路径不存在 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 TLS 材料必须成对且可访问 | 结论=保留
+// AIDD: 未连接池的全部数据面入口 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 未连接/已关闭 fail-closed 不 panic | 结论=保留
+// AIDD: TOML 错误回显承载凭据的源码行 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误消息不得回显敏感值 | 结论=保留
 
 use std::time::Duration;
 
@@ -251,7 +252,7 @@ fn toml_error_never_echoes_credential_value() {
             "错误消息回显了凭据片段: {message}"
         );
         assert!(
-            !message.contains("2 |") && !message.contains("^"),
+            !message.contains("2 |") && !message.contains('^'),
             "错误消息仍带源码片段: {message}"
         );
     }

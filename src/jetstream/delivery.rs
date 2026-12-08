@@ -1,4 +1,4 @@
-//! JetStream 投递：稳定元数据与显式确认面（`ack` / `nak` / `progress` / `term`）。
+//! `JetStream` 投递：稳定元数据与显式确认面（`ack` / `nak` / `progress` / `term`）。
 //!
 //! [`JetStreamDelivery`] 由底层投递消息转换而来，每个终结动作都受调用侧
 //! `command_timeout` 约束；`term` **不是** DLQ，只终止重投。
@@ -10,7 +10,7 @@ use bytes::Bytes;
 use super::run_bounded_command;
 use crate::error::{NatsError, NatsResult};
 
-/// 一次 JetStream 投递的稳定元数据。
+/// 一次 `JetStream` 投递的稳定元数据。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JetStreamDeliveryMetadata {
     /// stream 名。
@@ -29,7 +29,7 @@ pub struct JetStreamDeliveryMetadata {
     pub published_unix_ns: Option<i64>,
 }
 
-/// 一次可显式确认的 JetStream 投递。
+/// 一次可显式确认的 `JetStream` 投递。
 ///
 /// `Debug` 不输出 payload，避免业务数据进入日志。
 pub struct JetStreamDelivery {
@@ -46,7 +46,7 @@ impl std::fmt::Debug for JetStreamDelivery {
             .field("subject", &self.subject)
             .field("payload_len", &self.payload.len())
             .field("metadata", &self.metadata)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -232,7 +232,10 @@ mod tests {
             assert_eq!(meta.consumer_sequence, 7);
             assert_eq!(meta.delivery_attempts, 2);
             assert_eq!(meta.pending, 3);
-            assert_eq!(meta.published_unix_ns, Some(nanos as i64));
+            assert_eq!(
+                meta.published_unix_ns,
+                Some(i64::try_from(nanos).expect("测试样例均在 i64 范围内"))
+            );
         }
     }
 

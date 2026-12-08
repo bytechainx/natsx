@@ -107,10 +107,5 @@ impl<'de> Deserialize<'de> for NatsConfig {
 }
 
 fn duration_to_millis(duration: Duration) -> u64 {
-    let millis = duration.as_millis();
-    if millis > u128::from(u64::MAX) {
-        u64::MAX
-    } else {
-        millis as u64
-    }
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }

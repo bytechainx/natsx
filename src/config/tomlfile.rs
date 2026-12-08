@@ -16,7 +16,7 @@ impl NatsConfig {
     ///
     /// # Errors
     ///
-    /// TOML 非法、schema_version 不匹配、出现敏感字段或校验失败时返回错误。
+    /// TOML 非法、`schema_version` 不匹配、出现敏感字段或校验失败时返回错误。
     /// 错误消息只含错误摘要与位置（行号 + 字节区间），**不回显 TOML 源码**，
     /// 以免出错行承载凭据时把凭据片段带进日志。
     pub fn from_toml(text: &str) -> NatsResult<Self> {

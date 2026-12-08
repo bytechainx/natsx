@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::error::{NatsError, NatsResult};
 
-/// 校验非空且不含 ASCII 空白字符的协议标识（subject / queue_group 共用）。
+/// 校验非空且不含 ASCII 空白字符的协议标识（subject / `queue_group` 共用）。
 fn validate_token(value: &str, label: &str) -> NatsResult<()> {
     if value.trim().is_empty() {
         return Err(NatsError::config(format!("{label} 不能为空")));
@@ -66,7 +66,7 @@ pub fn validate_publish_subject(subject: &str) -> NatsResult<()> {
     Ok(())
 }
 
-/// 校验 JetStream stream 名：非空、无空白字符、无 `.` `*` `>`。
+/// 校验 `JetStream` stream 名：非空、无空白字符、无 `.` `*` `>`。
 ///
 /// 规则与 `async-nats` 服务端约束对齐；`.` 虽在 NATS subject 中合法，
 /// 但在 stream / consumer 名中会被服务端拒绝。

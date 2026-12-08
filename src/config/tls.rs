@@ -17,6 +17,7 @@ use crate::error::{NatsError, NatsResult};
 
 /// TLS 策略。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TlsPolicy {
     /// 不主动要求 TLS（允许明文）；仅建议用于 loopback。
     Disable,

@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! 不可达地址的失败路径：`connect()` 必须返回 `Err` 而不是挂起或 panic。
 //!
@@ -59,6 +60,10 @@ impl EnvScope {
         Self { restore }
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "通过借用 &mut self 在类型层面约束仅在 EnvScope 生命周期内修改环境变量"
+    )]
     fn set(&mut self, key: &str, value: &str) {
         std::env::set_var(key, value);
     }
@@ -96,7 +101,7 @@ async fn connect_to_unreachable_address_returns_error() {
         "应归类为连接类错误，实际: {error:?}"
     );
     assert!(error.is_retryable(), "连接被拒属于可重试的瞬时错误");
-    assert!(!error.to_string().is_empty());
+    assert_ne!(error.to_string(), "");
     assert!(
         started.elapsed() < Duration::from_secs(10),
         "connect 必须受 connect_timeout 约束，实际耗时 {:?}",
