@@ -179,21 +179,59 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
     );
     assert!(config.token().is_none());
     assert!(config.nkey_seed().is_none());
-    assert!(url_is_loopback(&url), "live 目标应为 loopback");
+    if url_is_loopback(&url) {
+        let expected_policy = config.tls_policy.unwrap_or(if config.tls {
+            TlsPolicy::Require
+        } else {
+            TlsPolicy::Prefer
+        });
+        assert_eq!(
+            config.effective_tls_policy(),
+            expected_policy,
+            "loopback 未显式指定时默认 Prefer，显式开启 TLS 时为 Require"
+        );
+    } else {
+        assert_eq!(
+            config.effective_tls_policy(),
+            TlsPolicy::Require,
+            "远程非 loopback 目标必须强制 Require TLS"
+        );
+    }
+    let lower_url = url.trim().to_ascii_lowercase();
+    let expected_implies_tls = lower_url.starts_with("tls://")
+        || lower_url.starts_with("nats+tls://")
+        || lower_url.starts_with("wss://");
     assert_eq!(
-        config.effective_tls_policy(),
-        TlsPolicy::Prefer,
-        "loopback 默认 Prefer"
+        config.url_implies_tls(),
+        expected_implies_tls,
+        "url_implies_tls 必须与 URL scheme 一致"
     );
-    assert!(!config.url_implies_tls(), "nats:// 不隐含 TLS");
+
+    // 显式 loopback 明文构造：确认默认策略与 scheme 语义不变；
+    // 显式远程明文降级：确认非 loopback 必须 fail-closed 拒绝。
+    let loopback_cfg = NatsConfigBuilder::new()
+        .url(DEFAULT_URL)
+        .build()
+        .expect("loopback 默认配置必须合法");
+    assert!(url_is_loopback(&loopback_cfg.url));
+    assert_eq!(loopback_cfg.effective_tls_policy(), TlsPolicy::Prefer);
+    assert!(!loopback_cfg.url_implies_tls());
+    assert!(
+        NatsConfigBuilder::new()
+            .url("nats://remote-tls-required.invalid:4222")
+            .tls_policy(TlsPolicy::Prefer)
+            .build()
+            .is_err(),
+        "远程非 loopback 目标降级为 Prefer 必须 fail-closed 拒绝"
+    );
     assert_eq!(
         config.effective_slow_consumer_timeout(),
         config.operation_timeout,
         "未显式配置时回退 operation_timeout"
     );
 
-    // Builder 全字段构造 → 真连。
-    let built = NatsConfigBuilder::new()
+    // Builder 全字段构造 → 真连（保留 env 提供的 TLS 材料以兼容远程 TLS 服务）。
+    let mut builder = NatsConfigBuilder::new()
         .url(url.as_str())
         .credentials(user.as_str(), password.as_str())
         .name("natsx-live-builder")
@@ -204,9 +242,23 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
         .client_capacity(64)
         .max_reconnects(3)
         .reconnect_max_delay(Duration::from_secs(2))
-        .ignore_discovered_servers(false)
-        .build()
-        .expect("Builder 构建必须成功");
+        .ignore_discovered_servers(false);
+    if config.tls {
+        builder = builder.tls(true);
+    }
+    if let Some(policy) = config.tls_policy {
+        builder = builder.tls_policy(policy);
+    }
+    if let Some(ca_file) = config.tls_ca_file.as_deref() {
+        builder = builder.tls_ca_file(ca_file);
+    }
+    if let (Some(cert), Some(key)) = (
+        config.tls_cert_file.as_deref(),
+        config.tls_key_file.as_deref(),
+    ) {
+        builder = builder.tls_client_identity(cert, key);
+    }
+    let built = builder.build().expect("Builder 构建必须成功");
     let pool = NatsPool::connect(built).await.expect("建连必须成功");
     assert!(pool.is_connected());
     assert!(pool.client().is_some(), "连接后 client 逃生口必须可用");
@@ -363,15 +415,50 @@ async fn live_nats_slow_consumer_accounting() {
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_tls_require_on_plaintext_fails_closed() {
-    let url = env_or_fail(ENV_URL);
-    let user = env_or_fail(ENV_USER);
-    let password = env_or_fail(ENV_PASSWORD);
-    let config = NatsConfigBuilder::new()
-        .url(url.as_str())
-        .credentials(user.as_str(), password.as_str())
-        .tls_policy(TlsPolicy::Require)
-        .build()
-        .expect("Builder 构建必须成功");
+    let env_config = NatsConfig::from_env().expect("from_env 必须成功");
+    let (config, _plain_server) = if url_is_loopback(&env_config.url)
+        && !env_config.url_implies_tls()
+        && env_config.effective_tls_policy() != TlsPolicy::Require
+    {
+        let user = env_or_fail(ENV_USER);
+        let password = env_or_fail(ENV_PASSWORD);
+        let cfg = NatsConfigBuilder::new()
+            .url(env_config.url.as_str())
+            .credentials(user.as_str(), password.as_str())
+            .tls_policy(TlsPolicy::Require)
+            .build()
+            .expect("Builder 构建必须成功");
+        (cfg, None)
+    } else {
+        // 当 env 目标本身已启用 TLS（如远程 tls://db.internal:4222）时，
+        // 在本地构造一次性明文 NATS 端点，确保「Require TLS 遇明文必 fail-closed」
+        // 的校验语义不因服务端升级 TLS 而失效或假通过。
+        let listener =
+            std::net::TcpListener::bind("127.0.0.1:0").expect("本地绑定一次性明文测试端口必须成功");
+        let addr = listener.local_addr().expect("读取本地监听地址必须成功");
+        let server = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.write_all(
+                    b"INFO {\"server_id\":\"natsx-plain-probe\",\"version\":\"2.10.0\",\"proto\":1,\"max_payload\":1048576}\r\n",
+                );
+                let _ = stream.flush();
+                let mut buf = [0u8; 256];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"-ERR 'plaintext only'\r\n");
+                let _ = stream.flush();
+            }
+        });
+        let cfg = NatsConfigBuilder::new()
+            .url(format!("nats://{addr}"))
+            .tls_policy(TlsPolicy::Require)
+            .connect_timeout(Duration::from_secs(3))
+            .build()
+            .expect("Builder 构建必须成功");
+        (cfg, Some(server))
+    };
+
     let error = NatsPool::connect(config)
         .await
         .expect_err("对明文端口强制 TLS 必须失败");
@@ -387,12 +474,26 @@ async fn live_nats_tls_require_on_plaintext_fails_closed() {
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_invalid_token_fails_closed() {
-    let url = env_or_fail(ENV_URL);
-    let config = NatsConfigBuilder::new()
-        .url(url.as_str())
-        .token("natsx-live-invalid-token")
-        .build()
-        .expect("Builder 构建必须成功");
+    let env_config = NatsConfig::from_env().expect("from_env 必须成功");
+    let mut builder = NatsConfigBuilder::new()
+        .url(env_config.url.as_str())
+        .token("natsx-live-invalid-token");
+    if env_config.tls {
+        builder = builder.tls(true);
+    }
+    if let Some(policy) = env_config.tls_policy {
+        builder = builder.tls_policy(policy);
+    }
+    if let Some(ca_file) = env_config.tls_ca_file.as_deref() {
+        builder = builder.tls_ca_file(ca_file);
+    }
+    if let (Some(cert), Some(key)) = (
+        env_config.tls_cert_file.as_deref(),
+        env_config.tls_key_file.as_deref(),
+    ) {
+        builder = builder.tls_client_identity(cert, key);
+    }
+    let config = builder.build().expect("Builder 构建必须成功");
     let error = NatsPool::connect(config)
         .await
         .expect_err("错误凭据必须被服务端拒绝");
