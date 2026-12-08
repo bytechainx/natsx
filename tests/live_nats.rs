@@ -58,6 +58,27 @@ fn env_or_fail(key: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| panic!("{key} 必须已注入（source natsx.env）"))
 }
 
+/// 把 `from_env` 加载的 TLS 策略、CA 与 mTLS 客户端身份透传到新建的 Builder，
+/// 确保远程 TLS 与 `verify: true` mTLS 服务端场景下不丢失握手材料。
+fn apply_env_tls(mut builder: NatsConfigBuilder, env_config: &NatsConfig) -> NatsConfigBuilder {
+    if env_config.tls {
+        builder = builder.tls(true);
+    }
+    if let Some(policy) = env_config.tls_policy {
+        builder = builder.tls_policy(policy);
+    }
+    if let Some(ca_file) = env_config.tls_ca_file.as_deref() {
+        builder = builder.tls_ca_file(ca_file);
+    }
+    if let (Some(cert), Some(key)) = (
+        env_config.tls_cert_file.as_deref(),
+        env_config.tls_key_file.as_deref(),
+    ) {
+        builder = builder.tls_client_identity(cert, key);
+    }
+    builder
+}
+
 /// 建连 → 结构化 health → ping RTT → 唯一 subject 发布/订阅往返 → close 收尾。
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
@@ -230,34 +251,22 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
         "未显式配置时回退 operation_timeout"
     );
 
-    // Builder 全字段构造 → 真连（保留 env 提供的 TLS 材料以兼容远程 TLS 服务）。
-    let mut builder = NatsConfigBuilder::new()
-        .url(url.as_str())
-        .credentials(user.as_str(), password.as_str())
-        .name("natsx-live-builder")
-        .connect_timeout(Duration::from_secs(5))
-        .operation_timeout(Duration::from_secs(5))
-        .jetstream(true)
-        .subscription_capacity(64)
-        .client_capacity(64)
-        .max_reconnects(3)
-        .reconnect_max_delay(Duration::from_secs(2))
-        .ignore_discovered_servers(false);
-    if config.tls {
-        builder = builder.tls(true);
-    }
-    if let Some(policy) = config.tls_policy {
-        builder = builder.tls_policy(policy);
-    }
-    if let Some(ca_file) = config.tls_ca_file.as_deref() {
-        builder = builder.tls_ca_file(ca_file);
-    }
-    if let (Some(cert), Some(key)) = (
-        config.tls_cert_file.as_deref(),
-        config.tls_key_file.as_deref(),
-    ) {
-        builder = builder.tls_client_identity(cert, key);
-    }
+    // Builder 全字段构造 → 真连（保留 env 提供的 TLS/mTLS 材料以兼容远程 TLS 与 verify: true 服务）。
+    let builder = apply_env_tls(
+        NatsConfigBuilder::new()
+            .url(url.as_str())
+            .credentials(user.as_str(), password.as_str())
+            .name("natsx-live-builder")
+            .connect_timeout(Duration::from_secs(5))
+            .operation_timeout(Duration::from_secs(5))
+            .jetstream(true)
+            .subscription_capacity(64)
+            .client_capacity(64)
+            .max_reconnects(3)
+            .reconnect_max_delay(Duration::from_secs(2))
+            .ignore_discovered_servers(false),
+        &config,
+    );
     let built = builder.build().expect("Builder 构建必须成功");
     let pool = NatsPool::connect(built).await.expect("建连必须成功");
     assert!(pool.is_connected());
@@ -375,12 +384,8 @@ async fn live_nats_request_no_responders_maps_backend() {
 #[tokio::test]
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_slow_consumer_accounting() {
-    let url = env_or_fail(ENV_URL);
-    let user = env_or_fail(ENV_USER);
-    let password = env_or_fail(ENV_PASSWORD);
-    let config = NatsConfigBuilder::new()
-        .url(url.as_str())
-        .credentials(user.as_str(), password.as_str())
+    let base = NatsConfig::from_env().expect("from_env 必须成功");
+    let config = NatsConfigBuilder::from_config(base)
         .subscription_capacity(1)
         .slow_consumer_timeout(Duration::from_millis(500))
         .build()
@@ -420,11 +425,7 @@ async fn live_nats_tls_require_on_plaintext_fails_closed() {
         && !env_config.url_implies_tls()
         && env_config.effective_tls_policy() != TlsPolicy::Require
     {
-        let user = env_or_fail(ENV_USER);
-        let password = env_or_fail(ENV_PASSWORD);
-        let cfg = NatsConfigBuilder::new()
-            .url(env_config.url.as_str())
-            .credentials(user.as_str(), password.as_str())
+        let cfg = NatsConfigBuilder::from_config(env_config)
             .tls_policy(TlsPolicy::Require)
             .build()
             .expect("Builder 构建必须成功");
@@ -475,30 +476,19 @@ async fn live_nats_tls_require_on_plaintext_fails_closed() {
 #[ignore = "需要真实 NATS 服务与 FOUNDATIONX_NATSX_* 环境变量"]
 async fn live_nats_invalid_token_fails_closed() {
     let env_config = NatsConfig::from_env().expect("from_env 必须成功");
-    let mut builder = NatsConfigBuilder::new()
-        .url(env_config.url.as_str())
-        .token("natsx-live-invalid-token");
-    if env_config.tls {
-        builder = builder.tls(true);
-    }
-    if let Some(policy) = env_config.tls_policy {
-        builder = builder.tls_policy(policy);
-    }
-    if let Some(ca_file) = env_config.tls_ca_file.as_deref() {
-        builder = builder.tls_ca_file(ca_file);
-    }
-    if let (Some(cert), Some(key)) = (
-        env_config.tls_cert_file.as_deref(),
-        env_config.tls_key_file.as_deref(),
-    ) {
-        builder = builder.tls_client_identity(cert, key);
-    }
-    let config = builder.build().expect("Builder 构建必须成功");
+    let config = apply_env_tls(
+        NatsConfigBuilder::new()
+            .url(env_config.url.as_str())
+            .token("natsx-live-invalid-token"),
+        &env_config,
+    )
+    .build()
+    .expect("Builder 构建必须成功");
     let error = NatsPool::connect(config)
         .await
         .expect_err("错误凭据必须被服务端拒绝");
     assert!(
-        !error.is_retryable(),
+        matches!(error, NatsError::Config(_)) && !error.is_retryable(),
         "认证失败属于 Config 类（不可重试）: {error:?}"
     );
 }
