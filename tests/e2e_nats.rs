@@ -12,11 +12,11 @@
 //!    → request-reply → `JetStream` 发布/拉取/ack → 删自建 stream → close
 //!
 //! 凭据只从环境读取（`FOUNDATIONX_NATSX_*` 优先，兼容 `FOUNDATIONX_NATS_*`）。
-//! 本机注入只认工作区根 `.config/natsx.env`（禁止入库、禁止跨工作区读 opsstack / xhyper secrets）。
+//! 本机注入只认工作区根 `.config/natsx.toml`（禁止入库、禁止跨工作区读 opsstack / xhyper secrets）。
 //!
 //! ```bash
 //! set -a
-//! . /home/workspace/bytechainx/.config/natsx.env
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/natsx.toml)"
 //! set +a
 //! cargo test --test e2e_nats -- --ignored --test-threads=1
 //! ```

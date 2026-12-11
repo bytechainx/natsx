@@ -6,12 +6,12 @@
     clippy::missing_assert_message,
     reason = "live 集成测试及辅助函数允许使用 unwrap/expect/panic/unreachable 及无附言断言"
 )]
-//! live 真连服（natsx）：覆盖全部公开接口，需先注入工作区根 `.config/natsx.env`。
+//! live 真连服（natsx）：覆盖全部公开接口，需先注入工作区根 `.config/natsx.toml`。
 //!
 //! 全部用例 `#[ignore]`，默认不跑（CI 行为不变）。显式运行：
 //!
 //! ```bash
-//! set -a; . /home/workspace/bytechainx/.config/natsx.env; set +a
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/natsx.toml)"
 //! CARGO_TARGET_DIR=/home/workspace/bytechainx/.cargo/target \
 //!   cargo test --test live_nats -- --ignored --test-threads=1
 //! ```
