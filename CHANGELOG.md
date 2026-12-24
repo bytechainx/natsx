@@ -12,6 +12,19 @@
 
 - NKey 认证由默认启用的 `nkeys` 特性提供。下游可设置 `default-features = false` 来移除经 `natsx` 引入的 `curve25519-dalek` 依赖。关闭该特性后，使用 NKey seed 建连会返回 `NatsError::Unsupported`。
 
+## [0.2.1] - 2026-12-24
+
+### 新增
+
+- 增加带入口校验的 `queue_subscribe`，并澄清 `is_connected` 的文档（`7ebee0e`）。
+- NKey 认证收敛为默认启用的可选 `nkeys` feature（`286aed1`）。
+- `JetStreamDeliveryMetadata` 保留 `published_unix_ns` 纳秒时间戳（`79565af`）。
+
+### 维护
+
+- live 测试透传环境中的 TLS 与 mTLS 身份配置，远端 TLS 保持 fail-closed（`ca1a423`、`c312424`）。
+- 对齐 lint 与 CI 基线，更新本机配置注入文档（`f79e996`、`603366f`）。
+
 ## [0.2.0] - 2026-12-05
 
 ### 新增
