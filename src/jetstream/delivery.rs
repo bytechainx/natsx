@@ -56,9 +56,7 @@ impl JetStreamDelivery {
         command_timeout: Duration,
     ) -> NatsResult<Self> {
         let info = raw.info().map_err(|error| {
-            NatsError::backend(format!(
-                "jetstream: 投递缺少合法的 JetStream 元数据: {error}"
-            ))
+            NatsError::backend(format!("jetstream: 投递缺少合法的 JetStream 元数据: {error}"))
         })?;
         let metadata = metadata_from_info(&info)?;
         Ok(Self {
@@ -143,12 +141,9 @@ impl JetStreamDelivery {
     /// 同 [`JetStreamDelivery::ack`]。
     pub async fn progress(&self) -> NatsResult<()> {
         run_bounded_command(self.command_timeout, "progress", async {
-            self.raw
-                .ack_with(async_nats::jetstream::AckKind::Progress)
-                .await
-                .map_err(|error| {
-                    NatsError::connection(format!("jetstream: progress 发送失败: {error}"))
-                })
+            self.raw.ack_with(async_nats::jetstream::AckKind::Progress).await.map_err(|error| {
+                NatsError::connection(format!("jetstream: progress 发送失败: {error}"))
+            })
         })
         .await
     }
@@ -163,12 +158,9 @@ impl JetStreamDelivery {
     pub async fn term(self) -> NatsResult<()> {
         let timeout = self.command_timeout;
         run_bounded_command(timeout, "term", async move {
-            self.raw
-                .ack_with(async_nats::jetstream::AckKind::Term)
-                .await
-                .map_err(|error| {
-                    NatsError::connection(format!("jetstream: term 发送失败: {error}"))
-                })
+            self.raw.ack_with(async_nats::jetstream::AckKind::Term).await.map_err(|error| {
+                NatsError::connection(format!("jetstream: term 发送失败: {error}"))
+            })
         })
         .await
     }

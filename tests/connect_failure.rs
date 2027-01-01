@@ -112,12 +112,10 @@ async fn connect_to_unreachable_address_returns_error() {
 #[tokio::test]
 async fn connect_to_unreachable_address_is_bounded_by_outer_timeout() {
     // 外层硬超时兜底：即使内部逻辑退化也不允许无限挂起
-    let result = tokio::time::timeout(
-        Duration::from_secs(5),
-        NatsPool::connect(unreachable_config()),
-    )
-    .await
-    .expect("connect 必须在硬超时前返回");
+    let result =
+        tokio::time::timeout(Duration::from_secs(5), NatsPool::connect(unreachable_config()))
+            .await
+            .expect("connect 必须在硬超时前返回");
     assert!(result.is_err(), "不可达地址必须返回 Err");
 }
 
@@ -127,16 +125,11 @@ async fn unconnected_pool_fails_closed_on_data_plane() {
     assert!(!pool.is_connected());
     assert!(pool.client().is_none());
 
-    let publish_error = pool
-        .publish("orders.created", "payload")
-        .await
-        .expect_err("未连接不可发布");
+    let publish_error =
+        pool.publish("orders.created", "payload").await.expect_err("未连接不可发布");
     assert!(matches!(publish_error, NatsError::Connection(_)));
 
-    let subscribe_error = pool
-        .subscribe("orders.created")
-        .await
-        .expect_err("未连接不可订阅");
+    let subscribe_error = pool.subscribe("orders.created").await.expect_err("未连接不可订阅");
     assert!(matches!(subscribe_error, NatsError::Connection(_)));
 
     let ping_error = pool.ping().await.expect_err("未连接不可 ping");
@@ -149,11 +142,7 @@ async fn unconnected_pool_fails_closed_on_data_plane() {
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
     assert!(!health.connected);
     assert!(!health.jetstream);
-    assert!(
-        health.detail.contains("尚未连接"),
-        "detail = {}",
-        health.detail
-    );
+    assert!(health.detail.contains("尚未连接"), "detail = {}", health.detail);
 
     let stats = pool.stats();
     assert_eq!(stats.published, 0);

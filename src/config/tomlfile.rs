@@ -22,10 +22,7 @@ impl NatsConfig {
     pub fn from_toml(text: &str) -> NatsResult<Self> {
         reject_secret_keys(text)?;
         let config: Self = toml::from_str(text).map_err(|error| {
-            NatsError::serialization(format!(
-                "TOML 解析失败: {}",
-                toml_error_summary(text, &error)
-            ))
+            NatsError::serialization(format!("TOML 解析失败: {}", toml_error_summary(text, &error)))
         })?;
         config.validate()?;
         Ok(config)
@@ -42,28 +39,17 @@ fn toml_error_summary(text: &str, error: &toml::de::Error) -> String {
     let Some(span) = error.span() else {
         return error.message().to_string();
     };
-    let line = text
-        .get(..span.start)
-        .map_or(1, |head| head.matches('\n').count() + 1);
-    format!(
-        "{}（第 {line} 行，字节区间 {}..{}）",
-        error.message(),
-        span.start,
-        span.end
-    )
+    let line = text.get(..span.start).map_or(1, |head| head.matches('\n').count() + 1);
+    format!("{}（第 {line} 行，字节区间 {}..{}）", error.message(), span.start, span.end)
 }
 
 /// 特征化敏感字段：TOML 中出现即拒绝，避免凭据落盘。
 fn reject_secret_keys(text: &str) -> NatsResult<()> {
     let value: toml::Value = toml::from_str(text).map_err(|error| {
-        NatsError::serialization(format!(
-            "TOML 解析失败: {}",
-            toml_error_summary(text, &error)
-        ))
+        NatsError::serialization(format!("TOML 解析失败: {}", toml_error_summary(text, &error)))
     })?;
-    let table = value
-        .as_table()
-        .ok_or_else(|| NatsError::config("TOML 根必须为表（key = value 结构）"))?;
+    let table =
+        value.as_table().ok_or_else(|| NatsError::config("TOML 根必须为表（key = value 结构）"))?;
     for key in ["password", "token", "nkey_seed", "jwt"] {
         if table.contains_key(key) {
             return Err(NatsError::config(format!(

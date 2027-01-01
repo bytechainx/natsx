@@ -34,25 +34,18 @@ use natsx::{
 
 /// 进程内唯一的 subject：`natsx.live.<用途>.<pid>.<纳秒>`。
 fn unique_subject(use_case: &str) -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间应晚于 UNIX_EPOCH")
-        .as_nanos();
+    let nanos =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时间应晚于 UNIX_EPOCH").as_nanos();
     format!("natsx.live.{use_case}.{}.{}", std::process::id(), nanos)
 }
 
 /// 进程内唯一的 stream / consumer 名（禁止 `.` `*` `>`，用连字符拼接）。
 fn unique_name(prefix: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间应晚于 UNIX_EPOCH")
-        .as_nanos();
+    let nanos =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时间应晚于 UNIX_EPOCH").as_nanos();
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!(
-        "natsx-live-{prefix}-{}-{counter}-{nanos}",
-        std::process::id()
-    )
+    format!("natsx-live-{prefix}-{}-{counter}-{nanos}", std::process::id())
 }
 
 /// 读取必填环境变量（凭据只从环境注入，绝不硬编码）。
@@ -72,10 +65,9 @@ fn apply_env_tls(mut builder: NatsConfigBuilder, env_config: &NatsConfig) -> Nat
     if let Some(ca_file) = env_config.tls_ca_file.as_deref() {
         builder = builder.tls_ca_file(ca_file);
     }
-    if let (Some(cert), Some(key)) = (
-        env_config.tls_cert_file.as_deref(),
-        env_config.tls_key_file.as_deref(),
-    ) {
+    if let (Some(cert), Some(key)) =
+        (env_config.tls_cert_file.as_deref(), env_config.tls_key_file.as_deref())
+    {
         builder = builder.tls_client_identity(cert, key);
     }
     builder
@@ -98,37 +90,25 @@ async fn live_nats_pubsub_health_and_close() {
         "RTT 应在合理区间内: {}ms",
         health.rtt_ms
     );
-    assert!(
-        !health.server.is_empty(),
-        "已连接时服务端标识不应为空串: {health:?}"
-    );
+    assert!(!health.server.is_empty(), "已连接时服务端标识不应为空串: {health:?}");
     assert!(health.jetstream, "目标服务端声明支持 JetStream: {health:?}");
 
     // `NatsPool::ping` 返回 flush 往返耗时（Duration）。
     let rtt = pool.ping().await.expect("ping 必须成功");
-    assert!(
-        rtt < Duration::from_secs(5),
-        "RTT 应远小于操作超时: {rtt:?}"
-    );
+    assert!(rtt < Duration::from_secs(5), "RTT 应远小于操作超时: {rtt:?}");
 
     // 唯一 subject 的 Core NATS 往返。
     let subject = unique_subject("pubsub");
     let mut subscription = pool.subscribe(&subject).await.expect("订阅必须成功");
     pool.flush().await.expect("flush 以确保 SUB 已到达服务端");
     let payload = b"natsx-live-roundtrip".to_vec();
-    pool.publish(&subject, payload.clone())
-        .await
-        .expect("发布必须成功（返回前已 flush）");
+    pool.publish(&subject, payload.clone()).await.expect("发布必须成功（返回前已 flush）");
     let message = tokio::time::timeout(Duration::from_secs(5), subscription.next())
         .await
         .expect("接收不得超时")
         .expect("应收到自己发布的那条消息");
     assert_eq!(message.subject, subject, "subject 必须一致");
-    assert_eq!(
-        message.payload.as_ref(),
-        payload.as_slice(),
-        "往返载荷必须逐字节一致"
-    );
+    assert_eq!(message.payload.as_ref(), payload.as_slice(), "往返载荷必须逐字节一致");
     drop(subscription);
 
     let stats = pool.stats();
@@ -139,10 +119,7 @@ async fn live_nats_pubsub_health_and_close() {
     // close() 收尾（E5）：关闭后数据面必须 fail-closed。
     pool.close().await.expect("close 必须成功");
     assert!(pool.stats().closed, "close 后必须标记 closed");
-    assert!(
-        pool.publish("natsx.live.after_close", "x").await.is_err(),
-        "关闭后不得再发布成功"
-    );
+    assert!(pool.publish("natsx.live.after_close", "x").await.is_err(), "关闭后不得再发布成功");
 }
 
 /// 建连 → 唯一 subject 的 request-reply 往返 → close 收尾。
@@ -190,16 +167,10 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
     // from_env 的 Debug 必须脱敏真实密码。
     let config = NatsConfig::from_env().expect("from_env 必须成功");
     let debug = format!("{config:?}");
-    assert!(
-        !debug.contains(&password),
-        "NatsConfig Debug 不得泄露密码明文"
-    );
+    assert!(!debug.contains(&password), "NatsConfig Debug 不得泄露密码明文");
     assert!(debug.contains("***"), "敏感字段应渲染为 ***");
     assert_eq!(config.password(), Some(password.as_str()));
-    assert!(
-        config.user_password().is_some(),
-        "env 注入的账号密码应成对可用"
-    );
+    assert!(config.user_password().is_some(), "env 注入的账号密码应成对可用");
     assert!(config.token().is_none());
     assert!(config.nkey_seed().is_none());
     if url_is_loopback(&url) {
@@ -232,10 +203,8 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
 
     // 显式 loopback 明文构造：确认默认策略与 scheme 语义不变；
     // 显式远程明文降级：确认非 loopback 必须 fail-closed 拒绝。
-    let loopback_cfg = NatsConfigBuilder::new()
-        .url(DEFAULT_URL)
-        .build()
-        .expect("loopback 默认配置必须合法");
+    let loopback_cfg =
+        NatsConfigBuilder::new().url(DEFAULT_URL).build().expect("loopback 默认配置必须合法");
     assert!(url_is_loopback(&loopback_cfg.url));
     assert_eq!(loopback_cfg.effective_tls_policy(), TlsPolicy::Prefer);
     assert!(!loopback_cfg.url_implies_tls());
@@ -282,10 +251,7 @@ async fn live_nats_config_builder_surface_and_debug_redaction() {
     let pool_debug = format!("{pool:?}");
     assert!(pool_debug.contains("NatsPool"));
     assert!(pool_debug.contains("natsx-live-builder"));
-    assert!(
-        !pool_debug.contains(&password),
-        "NatsPool Debug 不得泄露密码明文"
-    );
+    assert!(!pool_debug.contains(&password), "NatsPool Debug 不得泄露密码明文");
 
     // from_config：以已有配置为基线重建。
     let rebased = NatsConfigBuilder::from_config(pool.config().clone())
@@ -317,9 +283,7 @@ async fn live_nats_headers_json_stream_and_drain() {
 
     // publish_json：载荷必须是给定值的 JSON 序列化结果。
     let value = serde_json::json!({ "kind": "live", "seq": 1 });
-    pool.publish_json(&subject, &value)
-        .await
-        .expect("JSON 发布必须成功");
+    pool.publish_json(&subject, &value).await.expect("JSON 发布必须成功");
 
     // NatsSubscription 作为 Stream 消费（显式走 futures_core::Stream 实现）。
     let first = tokio::time::timeout(
@@ -336,11 +300,7 @@ async fn live_nats_headers_json_stream_and_drain() {
         .as_ref()
         .and_then(|map| map.get("X-Natsx-Live"))
         .map(|value| value.as_str().to_string());
-    assert_eq!(
-        header_value.as_deref(),
-        Some("headers-roundtrip"),
-        "headers 必须随消息往返"
-    );
+    assert_eq!(header_value.as_deref(), Some("headers-roundtrip"), "headers 必须随消息往返");
 
     // 内置 next() 消费第二条：载荷为 JSON 序列化结果，seq 单调递增。
     let second = tokio::time::timeout(Duration::from_secs(5), subscription.next())
@@ -354,14 +314,9 @@ async fn live_nats_headers_json_stream_and_drain() {
     drop(subscription);
 
     // drain（E5 优雅关停）：关停后数据面 fail-closed。
-    pool.drain(Duration::from_secs(5))
-        .await
-        .expect("drain 必须成功");
+    pool.drain(Duration::from_secs(5)).await.expect("drain 必须成功");
     assert!(pool.stats().closed, "drain 后必须标记 closed");
-    assert!(
-        pool.publish(&subject, "x").await.is_err(),
-        "drain 后不得再发布成功"
-    );
+    assert!(pool.publish(&subject, "x").await.is_err(), "drain 后不得再发布成功");
 }
 
 /// 无人订阅的 request：无响应者错误必须映射为 Backend（不可重试）。
@@ -374,10 +329,7 @@ async fn live_nats_request_no_responders_maps_backend() {
         .request(&subject, b"ping".to_vec(), Duration::from_secs(5))
         .await
         .expect_err("无人订阅的 request 必须失败");
-    assert!(
-        matches!(error, NatsError::Backend(_)),
-        "无响应者应映射为 Backend: {error:?}"
-    );
+    assert!(matches!(error, NatsError::Backend(_)), "无响应者应映射为 Backend: {error:?}");
     assert!(!error.is_retryable(), "无响应者不属于可重试瞬时错误");
     pool.close().await.expect("close 必须成功");
 }
@@ -404,16 +356,11 @@ async fn live_nats_slow_consumer_accounting() {
 
     // 灌满缓冲（容量 1）且不消费：转发任务等待下游超时即判慢。
     for index in 0..3 {
-        pool.publish(&subject, format!("slow-{index}"))
-            .await
-            .expect("发布必须成功");
+        pool.publish(&subject, format!("slow-{index}")).await.expect("发布必须成功");
     }
     tokio::time::sleep(Duration::from_millis(1_200)).await;
     let stats = pool.stats();
-    assert!(
-        stats.slow_consumers >= 1,
-        "不消费的下游必须被判慢并计数: {stats:?}"
-    );
+    assert!(stats.slow_consumers >= 1, "不消费的下游必须被判慢并计数: {stats:?}");
     drop(subscription);
     pool.close().await.expect("close 必须成功");
 }
@@ -462,15 +409,10 @@ async fn live_nats_tls_require_on_plaintext_fails_closed() {
         (cfg, Some(server))
     };
 
-    let error = NatsPool::connect(config)
-        .await
-        .expect_err("对明文端口强制 TLS 必须失败");
+    let error = NatsPool::connect(config).await.expect_err("对明文端口强制 TLS 必须失败");
     // 实测分类：rustls 把「明文响应当 TLS 记录」报为 IO 错误（corrupt message），
     // 经 map_connect_error 归入 Connection。这里固定断言该分类，分类一旦漂移即失败。
-    assert!(
-        matches!(error, NatsError::Connection(_)),
-        "握手失败应落入 Connection 类: {error:?}"
-    );
+    assert!(matches!(error, NatsError::Connection(_)), "握手失败应落入 Connection 类: {error:?}");
 }
 
 /// 错误凭据（无效 token）：必须被服务端拒绝且归类为不可重试（Config 类）。
@@ -479,16 +421,12 @@ async fn live_nats_tls_require_on_plaintext_fails_closed() {
 async fn live_nats_invalid_token_fails_closed() {
     let env_config = NatsConfig::from_env().expect("from_env 必须成功");
     let config = apply_env_tls(
-        NatsConfigBuilder::new()
-            .url(env_config.url.as_str())
-            .token("natsx-live-invalid-token"),
+        NatsConfigBuilder::new().url(env_config.url.as_str()).token("natsx-live-invalid-token"),
         &env_config,
     )
     .build()
     .expect("Builder 构建必须成功");
-    let error = NatsPool::connect(config)
-        .await
-        .expect_err("错误凭据必须被服务端拒绝");
+    let error = NatsPool::connect(config).await.expect_err("错误凭据必须被服务端拒绝");
     assert!(
         matches!(error, NatsError::Config(_)) && !error.is_retryable(),
         "认证失败属于 Config 类（不可重试）: {error:?}"
@@ -519,10 +457,8 @@ async fn jetstream_stream_scenario(
     subject: &str,
 ) -> NatsResult<()> {
     // with_operation_timeout 覆盖截止时间；零值 fail-closed。
-    let js = js
-        .clone()
-        .with_operation_timeout(Duration::from_secs(3))
-        .expect("覆盖操作超时必须成功");
+    let js =
+        js.clone().with_operation_timeout(Duration::from_secs(3)).expect("覆盖操作超时必须成功");
     assert_eq!(js.operation_timeout(), Duration::from_secs(3));
     let untouched = JetStream::from_pool(pool).expect("重新构造 JetStream");
     assert!(untouched.with_operation_timeout(Duration::ZERO).is_err());
@@ -532,8 +468,7 @@ async fn jetstream_stream_scenario(
     js.create_stream(StreamConfig::new(stream, subject)).await?;
 
     // get_or_create_stream 幂等。
-    js.get_or_create_stream(StreamConfig::new(stream, subject))
-        .await?;
+    js.get_or_create_stream(StreamConfig::new(stream, subject)).await?;
 
     // get_stream：结构与计数如实反映服务端状态。
     let info = js.get_stream(stream).await?;
@@ -567,9 +502,7 @@ async fn jetstream_stream_scenario(
     let client = pool.client().expect("连接后 client 必须可用");
     let js_escape = JetStream::from_client(client);
     assert_eq!(js_escape.operation_timeout(), Duration::from_secs(5));
-    js_escape
-        .publish(subject, b"from-client".as_slice())
-        .await?;
+    js_escape.publish(subject, b"from-client".as_slice()).await?;
     assert_eq!(js.get_stream(stream).await?.messages, 1);
 
     // delete_stream：删除后查询必须失败。
@@ -609,11 +542,8 @@ async fn jetstream_consumer_scenario(
 ) -> NatsResult<()> {
     // legacy pull consumer：创建后可经 get_pull_consumer 取回（底层逃生口）。
     let legacy_name = unique_name("legacy");
-    js.create_pull_consumer(
-        stream,
-        PullConsumerConfig::durable(&legacy_name).filter(subject),
-    )
-    .await?;
+    js.create_pull_consumer(stream, PullConsumerConfig::durable(&legacy_name).filter(subject))
+        .await?;
     let raw = js.get_pull_consumer(stream, &legacy_name).await?;
     assert_eq!(raw.cached_info().name, legacy_name);
     assert_eq!(raw.cached_info().stream_name, stream);
@@ -625,10 +555,7 @@ async fn jetstream_consumer_scenario(
     let consumer = js.consumer(stream, config).await?;
 
     // 空拉：fetch expiry 正常结束返回 None。
-    assert!(consumer
-        .next_timeout(Duration::from_millis(300))
-        .await?
-        .is_none());
+    assert!(consumer.next_timeout(Duration::from_millis(300)).await?.is_none());
 
     // 三条消息入库。
     js.publish(subject, b"msg-1".as_slice()).await?;
@@ -647,10 +574,7 @@ async fn jetstream_consumer_scenario(
     let mut sequences = Vec::new();
     for (index, delivery) in deliveries.iter().enumerate() {
         assert_eq!(delivery.subject(), subject);
-        assert_eq!(
-            delivery.payload().as_ref(),
-            format!("msg-{}", index + 1).as_bytes()
-        );
+        assert_eq!(delivery.payload().as_ref(), format!("msg-{}", index + 1).as_bytes());
         let metadata = delivery.metadata();
         assert_eq!(metadata.stream, stream);
         assert_eq!(metadata.consumer, worker_name);
@@ -670,10 +594,7 @@ async fn jetstream_consumer_scenario(
     // progress + nak(None)：立即重投，delivery_attempts 递增后 ack 终结。
     second.progress().await?;
     second.nak(None).await?;
-    let redelivered = consumer
-        .next_timeout(Duration::from_secs(4))
-        .await?
-        .expect("nak 后必须重投");
+    let redelivered = consumer.next_timeout(Duration::from_secs(4)).await?.expect("nak 后必须重投");
     assert_eq!(redelivered.metadata().stream_sequence, 2);
     assert_eq!(redelivered.metadata().delivery_attempts, 2);
     assert_eq!(redelivered.payload().as_ref(), b"msg-2".as_slice());
@@ -682,18 +603,12 @@ async fn jetstream_consumer_scenario(
     // term：终止该消息后续重投。
     third.term().await?;
     assert!(
-        consumer
-            .next_timeout(Duration::from_secs(1))
-            .await?
-            .is_none(),
+        consumer.next_timeout(Duration::from_secs(1)).await?.is_none(),
         "term 后不得再收到重投"
     );
 
     // 全部终结后空拉仍为 None；零超时 fail-closed。
-    assert!(consumer
-        .next_timeout(Duration::from_millis(300))
-        .await?
-        .is_none());
+    assert!(consumer.next_timeout(Duration::from_millis(300)).await?.is_none());
     assert!(consumer.next_timeout(Duration::ZERO).await.is_err());
 
     // 消息全部确认后待投递数归零。
@@ -731,10 +646,7 @@ fn live_nats_pure_surface_assertions() {
     assert!(validate_operation_timeout(Duration::ZERO).is_err());
 
     // TLS 策略解析与展示
-    assert_eq!(
-        TlsPolicy::parse("require").expect("require"),
-        TlsPolicy::Require
-    );
+    assert_eq!(TlsPolicy::parse("require").expect("require"), TlsPolicy::Require);
     assert_eq!(TlsPolicy::parse("off").expect("off"), TlsPolicy::Disable);
     assert_eq!(TlsPolicy::parse("auto").expect("auto"), TlsPolicy::Prefer);
     assert!(TlsPolicy::parse("weird").is_err());
@@ -757,9 +669,7 @@ fn live_nats_pure_surface_assertions() {
     assert!(NatsError::timeout("x").is_retryable());
     let io_error: NatsError = std::io::Error::other("x").into();
     assert!(io_error.is_retryable());
-    assert!(NatsError::config("url 不能为空")
-        .to_string()
-        .contains("配置无效"));
+    assert!(NatsError::config("url 不能为空").to_string().contains("配置无效"));
 
     // from_toml（离线解析 + 敏感字段拒绝）
     let config =

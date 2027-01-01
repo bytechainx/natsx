@@ -85,11 +85,8 @@ pub fn url_is_loopback(url: &str) -> bool {
 
 fn extract_host(url: &str) -> String {
     let trimmed = url.trim();
-    let without_scheme = if let Some(index) = trimmed.find("://") {
-        &trimmed[index + 3..]
-    } else {
-        trimmed
-    };
+    let without_scheme =
+        if let Some(index) = trimmed.find("://") { &trimmed[index + 3..] } else { trimmed };
     // 多地址（逗号分隔）只看第一个
     let single = without_scheme.split(',').next().unwrap_or(without_scheme);
     // 去掉 userinfo@
@@ -101,12 +98,7 @@ fn extract_host(url: &str) -> String {
         }
     }
     let host_port = after_user.split('/').next().unwrap_or(after_user);
-    host_port
-        .split(':')
-        .next()
-        .unwrap_or(host_port)
-        .trim()
-        .to_string()
+    host_port.split(':').next().unwrap_or(host_port).trim().to_string()
 }
 
 impl NatsConfig {
@@ -159,9 +151,7 @@ fn build_tls_client_config(
     let mut roots = RootCertStore::empty();
     let (added, ignored) = roots.add_parsable_certificates(certificates);
     if added == 0 {
-        return Err(NatsError::config(format!(
-            "TLS CA 文件未包含可用证书: {ca_file}"
-        )));
+        return Err(NatsError::config(format!("TLS CA 文件未包含可用证书: {ca_file}")));
     }
     if ignored > 0 {
         tracing::debug!(ca_file, ignored, "TLS CA 文件中存在无法解析的证书条目");

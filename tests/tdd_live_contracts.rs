@@ -16,16 +16,12 @@ use natsx::{
 };
 
 async fn live_stream() -> NatsResult<(NatsPool, JetStream, String, String)> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间")
-        .as_nanos();
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时间").as_nanos();
     let name = format!("natsx-tdd-{}-{nanos}", std::process::id());
     let subject = format!("natsx.tdd.{}.{nanos}", std::process::id());
     let pool = NatsPool::connect(NatsConfig::from_env()?).await?;
     let js = JetStream::from_pool(&pool)?;
-    js.create_stream(StreamConfig::new(&name, format!("{subject}.*")))
-        .await?;
+    js.create_stream(StreamConfig::new(&name, format!("{subject}.*"))).await?;
     Ok((pool, js, name, subject))
 }
 
@@ -56,15 +52,10 @@ async fn live_batch_read_write_contract() -> NatsResult<()> {
         )
         .await?;
         js.publish_batch_json(&subject, &[42]).await?;
-        let consumer = js
-            .consumer(&stream, JetStreamConsumerConfig::ephemeral())
-            .await?;
+        let consumer = js.consumer(&stream, JetStreamConsumerConfig::ephemeral()).await?;
         let js_zero = consumer.next_batch(Duration::ZERO, 1).await.err();
         let batch = consumer.next_batch(Duration::from_secs(2), 4).await?;
-        let payloads: Vec<_> = batch
-            .iter()
-            .map(|delivery| delivery.payload().clone())
-            .collect();
+        let payloads: Vec<_> = batch.iter().map(|delivery| delivery.payload().clone()).collect();
         Ok::<_, NatsError>((
             core_zero,
             core_empty,
@@ -144,19 +135,9 @@ async fn live_publish_with_sequence_reports_stream_offset() -> NatsResult<()> {
     assert!(matches!(invalid, Err(NatsError::Config(_))));
     assert!(first > 0, "发布 ack 必须给出正序列");
     assert_eq!(second, first + 1, "不同 subject 共享 stream 序列");
-    assert_eq!(
-        (before.first_sequence, before.last_sequence),
-        (first, second)
-    );
+    assert_eq!((before.first_sequence, before.last_sequence), (first, second));
     assert_eq!((after.messages, after.last_sequence), (0, second));
     assert_eq!(next, second + 1);
-    assert_eq!(
-        (
-            current.first_sequence,
-            current.last_sequence,
-            current.messages
-        ),
-        (next, next, 1)
-    );
+    assert_eq!((current.first_sequence, current.last_sequence, current.messages), (next, next, 1));
     Ok(())
 }

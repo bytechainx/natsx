@@ -13,9 +13,7 @@ fn validate_token(value: &str, label: &str) -> NatsResult<()> {
         return Err(NatsError::config(format!("{label} 不能为空")));
     }
     if value.bytes().any(|b| b.is_ascii_whitespace()) {
-        return Err(NatsError::config(format!(
-            "{label} 不能包含空白字符: {value:?}"
-        )));
+        return Err(NatsError::config(format!("{label} 不能包含空白字符: {value:?}")));
     }
     Ok(())
 }
@@ -59,9 +57,7 @@ pub fn validate_queue_group(queue_group: &str) -> NatsResult<()> {
 pub fn validate_publish_subject(subject: &str) -> NatsResult<()> {
     validate_subject(subject)?;
     if subject.contains('*') || subject.contains('>') {
-        return Err(NatsError::config(format!(
-            "发布 subject 不允许通配符 `*` / `>`: {subject:?}"
-        )));
+        return Err(NatsError::config(format!("发布 subject 不允许通配符 `*` / `>`: {subject:?}")));
     }
     Ok(())
 }
@@ -78,9 +74,8 @@ pub fn validate_stream_name(name: &str) -> NatsResult<()> {
     if name.is_empty() {
         return Err(NatsError::config("stream 名不能为空"));
     }
-    let legal = name
-        .bytes()
-        .all(|c| !c.is_ascii_whitespace() && c != b'.' && c != b'*' && c != b'>');
+    let legal =
+        name.bytes().all(|c| !c.is_ascii_whitespace() && c != b'.' && c != b'*' && c != b'>');
     if !legal {
         return Err(NatsError::config(format!(
             "stream 名非法（禁止空白、点号、`*`、`>`）: {name:?}"
@@ -96,9 +91,7 @@ pub fn validate_stream_name(name: &str) -> NatsResult<()> {
 /// 规则同 [`validate_stream_name`]，错误消息中的对象名替换为 consumer。
 pub fn validate_consumer_name(name: &str) -> NatsResult<()> {
     validate_stream_name(name).map_err(|_| {
-        NatsError::config(format!(
-            "consumer 名非法（禁止空白、点号、`*`、`>`）: {name:?}"
-        ))
+        NatsError::config(format!("consumer 名非法（禁止空白、点号、`*`、`>`）: {name:?}"))
     })
 }
 
@@ -138,10 +131,7 @@ mod tests {
 
         for invalid in ["", "   ", "has space", "tab\there", "nl\nhere", "cr\rhere"] {
             let error = validate_queue_group(invalid).expect_err("非法 queue_group 必须被拒绝");
-            assert!(
-                matches!(error, NatsError::Config(_)),
-                "{invalid:?}: {error}"
-            );
+            assert!(matches!(error, NatsError::Config(_)), "{invalid:?}: {error}");
             assert!(
                 error.to_string().contains("queue_group"),
                 "错误消息应包含 queue_group: {error}"
@@ -164,19 +154,8 @@ mod tests {
         assert!(validate_stream_name("stream_name").is_ok());
         assert!(validate_stream_name("S1").is_ok());
 
-        for invalid in [
-            "",
-            "bad.name",
-            "bad*name",
-            "bad>name",
-            "has space",
-            "\tbad",
-            "bad\n",
-        ] {
-            assert!(
-                validate_stream_name(invalid).is_err(),
-                "{invalid:?} 必须被拒绝"
-            );
+        for invalid in ["", "bad.name", "bad*name", "bad>name", "has space", "\tbad", "bad\n"] {
+            assert!(validate_stream_name(invalid).is_err(), "{invalid:?} 必须被拒绝");
         }
     }
 

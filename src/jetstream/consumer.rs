@@ -27,12 +27,7 @@ impl JetStreamConsumer {
             return Err(NatsError::config("jetstream: fetch timeout 必须大于零"));
         }
         let client_deadline = timeout.saturating_add(Duration::from_secs(1));
-        let batch = self
-            .inner
-            .fetch()
-            .max_messages(1)
-            .expires(timeout)
-            .messages();
+        let batch = self.inner.fetch().max_messages(1).expires(timeout).messages();
         let mut batch = tokio::time::timeout(client_deadline, batch)
             .await
             .map_err(|_| NatsError::timeout("jetstream: 创建有限 fetch 超时"))?
@@ -43,13 +38,11 @@ impl JetStreamConsumer {
             Ok(Some(Ok(message))) => {
                 JetStreamDelivery::from_raw(message, self.command_timeout).map(Some)
             }
-            Ok(Some(Err(error))) => Err(NatsError::backend(format!(
-                "jetstream: 拉取消息失败: {error}"
-            ))),
+            Ok(Some(Err(error))) => {
+                Err(NatsError::backend(format!("jetstream: 拉取消息失败: {error}")))
+            }
             Ok(None) => Ok(None),
-            Err(_) => Err(NatsError::timeout(
-                "jetstream: 服务端未在 fetch expiry 后终止批次",
-            )),
+            Err(_) => Err(NatsError::timeout("jetstream: 服务端未在 fetch expiry 后终止批次")),
         }
     }
 
@@ -64,22 +57,13 @@ impl JetStreamConsumer {
         max_messages: usize,
     ) -> NatsResult<Vec<JetStreamDelivery>> {
         if timeout.is_zero() {
-            return Err(NatsError::config(
-                "jetstream: next_batch timeout 必须大于零",
-            ));
+            return Err(NatsError::config("jetstream: next_batch timeout 必须大于零"));
         }
         if max_messages == 0 {
-            return Err(NatsError::config(
-                "jetstream: next_batch max_messages 必须大于零",
-            ));
+            return Err(NatsError::config("jetstream: next_batch max_messages 必须大于零"));
         }
         let client_deadline = timeout.saturating_add(Duration::from_secs(1));
-        let batch = self
-            .inner
-            .fetch()
-            .max_messages(max_messages)
-            .expires(timeout)
-            .messages();
+        let batch = self.inner.fetch().max_messages(max_messages).expires(timeout).messages();
         let mut batch = tokio::time::timeout(client_deadline, batch)
             .await
             .map_err(|_| NatsError::timeout("jetstream: 创建批次 fetch 超时"))?

@@ -46,27 +46,12 @@ fn url_is_loopback_boundaries() {
 
 #[test]
 fn tls_policy_parsing_and_display() {
-    assert_eq!(
-        TlsPolicy::parse("require").expect("require"),
-        TlsPolicy::Require
-    );
-    assert_eq!(
-        TlsPolicy::parse("  REQUIRED ").expect("required"),
-        TlsPolicy::Require
-    );
-    assert_eq!(
-        TlsPolicy::parse("mandatory").expect("mandatory"),
-        TlsPolicy::Require
-    );
-    assert_eq!(
-        TlsPolicy::parse("prefer").expect("prefer"),
-        TlsPolicy::Prefer
-    );
+    assert_eq!(TlsPolicy::parse("require").expect("require"), TlsPolicy::Require);
+    assert_eq!(TlsPolicy::parse("  REQUIRED ").expect("required"), TlsPolicy::Require);
+    assert_eq!(TlsPolicy::parse("mandatory").expect("mandatory"), TlsPolicy::Require);
+    assert_eq!(TlsPolicy::parse("prefer").expect("prefer"), TlsPolicy::Prefer);
     assert_eq!(TlsPolicy::parse("auto").expect("auto"), TlsPolicy::Prefer);
-    assert_eq!(
-        TlsPolicy::parse("disable").expect("disable"),
-        TlsPolicy::Disable
-    );
+    assert_eq!(TlsPolicy::parse("disable").expect("disable"), TlsPolicy::Disable);
     assert_eq!(TlsPolicy::parse("off").expect("off"), TlsPolicy::Disable);
     assert!(TlsPolicy::parse("weird").is_err());
 
@@ -86,23 +71,14 @@ fn subject_validation_boundaries() {
     assert!(validate_subject("orders.*").is_ok());
     assert!(validate_subject("orders.>").is_ok());
 
-    for invalid in [
-        "",
-        "   ",
-        "orders created",
-        "orders\tcreated",
-        "orders\ncreated",
-    ] {
+    for invalid in ["", "   ", "orders created", "orders\tcreated", "orders\ncreated"] {
         let error = validate_subject(invalid).expect_err("非法 subject");
         assert!(matches!(error, NatsError::Config(_)));
     }
 
     assert!(validate_publish_subject("orders.created").is_ok());
     for invalid in ["orders.*", "orders.>", "*", ">", ""] {
-        assert!(
-            validate_publish_subject(invalid).is_err(),
-            "{invalid:?} 不可发布"
-        );
+        assert!(validate_publish_subject(invalid).is_err(), "{invalid:?} 不可发布");
     }
 }
 
@@ -113,17 +89,9 @@ fn stream_and_consumer_name_boundaries() {
         validate_consumer_name(valid).expect("合法 consumer 名");
     }
 
-    for invalid in [
-        "",
-        "bad.name",
-        "bad*name",
-        "bad>name",
-        "has space",
-        "\tbad",
-        "bad\n",
-        "a.b.c",
-        "  ",
-    ] {
+    for invalid in
+        ["", "bad.name", "bad*name", "bad>name", "has space", "\tbad", "bad\n", "a.b.c", "  "]
+    {
         let stream_error = validate_stream_name(invalid).expect_err("非法 stream 名");
         assert!(matches!(stream_error, NatsError::Config(_)));
         assert!(stream_error.to_string().contains("stream 名"));
@@ -154,12 +122,8 @@ fn operation_timeout_validation_boundaries() {
 #[test]
 fn consumer_configs_validate_durable_names() {
     // durable 名称走同一套命名规则
-    assert!(JetStreamConsumerConfig::durable("worker_1")
-        .validate()
-        .is_ok());
-    assert!(JetStreamConsumerConfig::durable("bad.name")
-        .validate()
-        .is_err());
+    assert!(JetStreamConsumerConfig::durable("worker_1").validate().is_ok());
+    assert!(JetStreamConsumerConfig::durable("bad.name").validate().is_err());
 
     let pull = PullConsumerConfig::durable("bad*name");
     assert!(validate_consumer_name(&pull.durable_name).is_err());
@@ -170,14 +134,8 @@ fn consumer_configs_validate_durable_names() {
     assert!(JetStreamConsumerConfig::ephemeral().validate().is_ok());
 
     // filter subject 只要求非空
-    assert!(JetStreamConsumerConfig::durable("w")
-        .filter("orders.>")
-        .validate()
-        .is_ok());
-    assert!(JetStreamConsumerConfig::durable("w")
-        .filter("   ")
-        .validate()
-        .is_err());
+    assert!(JetStreamConsumerConfig::durable("w").filter("orders.>").validate().is_ok());
+    assert!(JetStreamConsumerConfig::durable("w").filter("   ").validate().is_err());
 
     // 边界值
     let mut config = JetStreamConsumerConfig::durable("worker");

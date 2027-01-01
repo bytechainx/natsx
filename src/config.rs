@@ -296,9 +296,7 @@ mod tests {
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn env_guard() -> std::sync::MutexGuard<'static, ()> {
-        ENV_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// 退出作用域（含 panic）时自动清理本次设置的环境变量。
@@ -388,27 +386,17 @@ subscription_capacity = 128
         };
         let debug = format!("{config:?}");
         assert!(debug.contains("***"));
-        for secret in [
-            "super-secret-pass",
-            "super-secret-token",
-            "SUACBSEED",
-            "embedded-secret",
-        ] {
+        for secret in ["super-secret-pass", "super-secret-token", "SUACBSEED", "embedded-secret"] {
             assert!(!debug.contains(secret), "Debug 泄露了 {secret}");
         }
     }
 
     #[test]
     fn tls_policy_defaults_follow_host() {
-        assert_eq!(
-            NatsConfig::default().effective_tls_policy(),
-            TlsPolicy::Prefer
-        );
+        assert_eq!(NatsConfig::default().effective_tls_policy(), TlsPolicy::Prefer);
 
-        let remote = NatsConfig {
-            url: "nats://broker.example.com:4222".into(),
-            ..NatsConfig::default()
-        };
+        let remote =
+            NatsConfig { url: "nats://broker.example.com:4222".into(), ..NatsConfig::default() };
         assert_eq!(remote.effective_tls_policy(), TlsPolicy::Require);
         assert!(remote.validate().is_ok());
         assert!(!remote.url_implies_tls());
@@ -427,11 +415,8 @@ subscription_capacity = 128
         };
         assert!(remote_prefer.validate().is_err());
 
-        let tls_bool = NatsConfig {
-            url: "nats://10.0.0.9:4222".into(),
-            tls: true,
-            ..NatsConfig::default()
-        };
+        let tls_bool =
+            NatsConfig { url: "nats://10.0.0.9:4222".into(), tls: true, ..NatsConfig::default() };
         assert_eq!(tls_bool.effective_tls_policy(), TlsPolicy::Require);
         assert!(tls_bool.validate().is_ok());
     }
@@ -449,14 +434,8 @@ subscription_capacity = 128
 
     #[test]
     fn tls_policy_parse_aliases() {
-        assert_eq!(
-            TlsPolicy::parse("require").expect("require"),
-            TlsPolicy::Require
-        );
-        assert_eq!(
-            TlsPolicy::parse("REQUIRED").expect("REQUIRED"),
-            TlsPolicy::Require
-        );
+        assert_eq!(TlsPolicy::parse("require").expect("require"), TlsPolicy::Require);
+        assert_eq!(TlsPolicy::parse("REQUIRED").expect("REQUIRED"), TlsPolicy::Require);
         assert_eq!(TlsPolicy::parse("off").expect("off"), TlsPolicy::Disable);
         assert_eq!(TlsPolicy::parse(" auto ").expect("auto"), TlsPolicy::Prefer);
         assert!(TlsPolicy::parse("weird").is_err());
@@ -468,42 +447,15 @@ subscription_capacity = 128
     #[test]
     fn validate_rejects_partial_auth_and_unbounded_resources() {
         let cases = [
-            NatsConfig {
-                url: "  ".into(),
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                url: "nats://user:pass@127.0.0.1:4222".into(),
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                user: Some("u".into()),
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                connect_timeout: Duration::ZERO,
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                operation_timeout: Duration::ZERO,
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                reconnect_max_delay: Duration::ZERO,
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                subscription_capacity: 0,
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                client_capacity: 0,
-                ..NatsConfig::default()
-            },
-            NatsConfig {
-                max_reconnects: 0,
-                ..NatsConfig::default()
-            },
+            NatsConfig { url: "  ".into(), ..NatsConfig::default() },
+            NatsConfig { url: "nats://user:pass@127.0.0.1:4222".into(), ..NatsConfig::default() },
+            NatsConfig { user: Some("u".into()), ..NatsConfig::default() },
+            NatsConfig { connect_timeout: Duration::ZERO, ..NatsConfig::default() },
+            NatsConfig { operation_timeout: Duration::ZERO, ..NatsConfig::default() },
+            NatsConfig { reconnect_max_delay: Duration::ZERO, ..NatsConfig::default() },
+            NatsConfig { subscription_capacity: 0, ..NatsConfig::default() },
+            NatsConfig { client_capacity: 0, ..NatsConfig::default() },
+            NatsConfig { max_reconnects: 0, ..NatsConfig::default() },
         ];
         for config in cases {
             assert!(config.validate().is_err(), "必须拒绝非法配置: {config:?}");
@@ -528,16 +480,10 @@ subscription_capacity = 128
         };
         assert!(nkey_and_user.validate().is_err());
 
-        let token_only = NatsConfig {
-            token: Some("t".into()),
-            ..NatsConfig::default()
-        };
+        let token_only = NatsConfig { token: Some("t".into()), ..NatsConfig::default() };
         assert!(token_only.validate().is_ok());
 
-        let nkey_only = NatsConfig {
-            nkey_seed: Some("SUACB".into()),
-            ..NatsConfig::default()
-        };
+        let nkey_only = NatsConfig { nkey_seed: Some("SUACB".into()), ..NatsConfig::default() };
         assert!(nkey_only.validate().is_ok());
     }
 
@@ -555,10 +501,8 @@ subscription_capacity = 128
         };
         assert!(key_only.validate().is_err());
 
-        let ca_missing = NatsConfig {
-            tls_ca_file: Some("/nonexistent/ca.pem".into()),
-            ..NatsConfig::default()
-        };
+        let ca_missing =
+            NatsConfig { tls_ca_file: Some("/nonexistent/ca.pem".into()), ..NatsConfig::default() };
         assert!(ca_missing.validate().is_err());
     }
 
@@ -591,10 +535,7 @@ subscription_capacity = 128
             .expect("远程地址默认 Require");
         assert_eq!(remote.effective_tls_policy(), TlsPolicy::Require);
         // 零超时同样被拒绝
-        assert!(NatsConfig::builder()
-            .operation_timeout(Duration::ZERO)
-            .build()
-            .is_err());
+        assert!(NatsConfig::builder().operation_timeout(Duration::ZERO).build().is_err());
     }
 
     #[test]
@@ -652,36 +593,24 @@ subscription_capacity = 128
         // 默认未配置：生效值回退 operation_timeout（向后兼容）
         let config = NatsConfig::default();
         assert!(config.slow_consumer_timeout.is_none());
-        assert_eq!(
-            config.effective_slow_consumer_timeout(),
-            config.operation_timeout
-        );
+        assert_eq!(config.effective_slow_consumer_timeout(), config.operation_timeout);
 
         // Builder 显式配置后生效值切换
         let tuned = NatsConfig::builder()
             .slow_consumer_timeout(Duration::from_millis(500))
             .build()
             .expect("Builder 构建");
-        assert_eq!(
-            tuned.effective_slow_consumer_timeout(),
-            Duration::from_millis(500)
-        );
+        assert_eq!(tuned.effective_slow_consumer_timeout(), Duration::from_millis(500));
 
         // 零值被 validate 拒绝
-        assert!(NatsConfig::builder()
-            .slow_consumer_timeout(Duration::ZERO)
-            .build()
-            .is_err());
+        assert!(NatsConfig::builder().slow_consumer_timeout(Duration::ZERO).build().is_err());
     }
 
     #[test]
     fn slow_consumer_timeout_survives_toml_and_debug() {
         let config = NatsConfig::from_toml("schema_version = 1\nslow_consumer_timeout_ms = 250\n")
             .expect("TOML 解析");
-        assert_eq!(
-            config.slow_consumer_timeout,
-            Some(Duration::from_millis(250))
-        );
+        assert_eq!(config.slow_consumer_timeout, Some(Duration::from_millis(250)));
 
         // 未声明时保持 None（向后兼容）
         let plain = NatsConfig::from_toml("schema_version = 1\n").expect("TOML 解析");

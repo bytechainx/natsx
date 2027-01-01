@@ -156,10 +156,8 @@ impl JetStream {
         subject: &str,
         payloads: impl IntoIterator<Item = impl Into<Bytes>>,
     ) -> NatsResult<()> {
-        let messages: Vec<PublishMessage> = payloads
-            .into_iter()
-            .map(|payload| PublishMessage::new(subject, payload))
-            .collect();
+        let messages: Vec<PublishMessage> =
+            payloads.into_iter().map(|payload| PublishMessage::new(subject, payload)).collect();
         self.publish_batch_messages(&messages).await
     }
 
@@ -172,9 +170,7 @@ impl JetStream {
     /// 任一 subject 为空、消息列表为空、任一发送或 ack 等待失败/超时时返回错误。
     pub async fn publish_batch_messages(&self, messages: &[PublishMessage]) -> NatsResult<()> {
         if messages.is_empty() {
-            return Err(NatsError::config(
-                "jetstream: publish_batch_messages 消息列表不能为空",
-            ));
+            return Err(NatsError::config("jetstream: publish_batch_messages 消息列表不能为空"));
         }
         for message in messages {
             if message.subject.trim().is_empty() {
@@ -191,9 +187,7 @@ impl JetStream {
             let ack = run_bounded_command(self.operation_timeout, "publish", async move {
                 let result = match headers {
                     Some(headers) => {
-                        self.context
-                            .publish_with_headers(subject, headers, payload)
-                            .await
+                        self.context.publish_with_headers(subject, headers, payload).await
                     }
                     None => self.context.publish(subject, payload).await,
                 };
@@ -243,13 +237,9 @@ impl JetStream {
     pub async fn create_stream(&self, config: StreamConfig) -> NatsResult<()> {
         let js_config = Self::stream_config(&config)?;
         run_bounded_command(self.operation_timeout, "create_stream", async {
-            self.context
-                .create_stream(js_config)
-                .await
-                .map(|_| ())
-                .map_err(|error| {
-                    NatsError::backend(format!("jetstream create_stream 失败: {error}"))
-                })
+            self.context.create_stream(js_config).await.map(|_| ()).map_err(|error| {
+                NatsError::backend(format!("jetstream create_stream 失败: {error}"))
+            })
         })
         .await
     }
@@ -262,13 +252,9 @@ impl JetStream {
     pub async fn get_or_create_stream(&self, config: StreamConfig) -> NatsResult<()> {
         let js_config = Self::stream_config(&config)?;
         run_bounded_command(self.operation_timeout, "get_or_create_stream", async {
-            self.context
-                .get_or_create_stream(js_config)
-                .await
-                .map(|_| ())
-                .map_err(|error| {
-                    NatsError::backend(format!("jetstream get_or_create_stream 失败: {error}"))
-                })
+            self.context.get_or_create_stream(js_config).await.map(|_| ()).map_err(|error| {
+                NatsError::backend(format!("jetstream get_or_create_stream 失败: {error}"))
+            })
         })
         .await
     }
@@ -307,13 +293,9 @@ impl JetStream {
     pub async fn delete_stream(&self, stream: &str) -> NatsResult<()> {
         validate_stream_name(stream)?;
         run_bounded_command(self.operation_timeout, "delete_stream", async {
-            self.context
-                .delete_stream(stream)
-                .await
-                .map(|_| ())
-                .map_err(|error| {
-                    NatsError::backend(format!("jetstream delete_stream 失败: {error}"))
-                })
+            self.context.delete_stream(stream).await.map(|_| ()).map_err(|error| {
+                NatsError::backend(format!("jetstream delete_stream 失败: {error}"))
+            })
         })
         .await
     }
@@ -402,13 +384,9 @@ impl JetStream {
             pull.filter_subject = filter_subject;
         }
         run_bounded_command(self.operation_timeout, "create_pull_consumer", async {
-            self.context
-                .create_consumer_on_stream(pull, stream)
-                .await
-                .map(|_| ())
-                .map_err(|error| {
-                    NatsError::backend(format!("jetstream create_pull_consumer 失败: {error}"))
-                })
+            self.context.create_consumer_on_stream(pull, stream).await.map(|_| ()).map_err(
+                |error| NatsError::backend(format!("jetstream create_pull_consumer 失败: {error}")),
+            )
         })
         .await
     }
@@ -444,10 +422,7 @@ impl JetStream {
         .map_err(|error| {
             NatsError::backend(format!("jetstream: 创建持久 consumer 失败: {error}"))
         })?;
-        Ok(JetStreamConsumer {
-            inner,
-            command_timeout,
-        })
+        Ok(JetStreamConsumer { inner, command_timeout })
     }
 
     /// 获取已有 pull consumer 的底层句柄（高级逃生口）。

@@ -71,11 +71,7 @@ fn validate_stream_create(config: &StreamConfig) -> NatsResult<()> {
     if config.subjects.is_empty() {
         return Err(NatsError::config("jetstream: stream subjects 不能为空"));
     }
-    if config
-        .subjects
-        .iter()
-        .any(|subject| subject.trim().is_empty())
-    {
+    if config.subjects.iter().any(|subject| subject.trim().is_empty()) {
         return Err(NatsError::config("jetstream: stream subject 不能为空"));
     }
     if config.max_messages <= 0 {
@@ -165,32 +161,13 @@ mod tests {
         validate_stream_create(&StreamConfig::new("ORDERS", "orders.>")).expect("合法 stream 配置");
 
         let cases = [
-            StreamConfig {
-                name: "bad.name".into(),
-                subjects: vec!["s".into()],
-                max_messages: 1,
-            },
-            StreamConfig {
-                name: "S".into(),
-                subjects: vec![],
-                max_messages: 1,
-            },
-            StreamConfig {
-                name: "S".into(),
-                subjects: vec!["   ".into()],
-                max_messages: 1,
-            },
-            StreamConfig {
-                name: "S".into(),
-                subjects: vec!["s".into()],
-                max_messages: 0,
-            },
+            StreamConfig { name: "bad.name".into(), subjects: vec!["s".into()], max_messages: 1 },
+            StreamConfig { name: "S".into(), subjects: vec![], max_messages: 1 },
+            StreamConfig { name: "S".into(), subjects: vec!["   ".into()], max_messages: 1 },
+            StreamConfig { name: "S".into(), subjects: vec!["s".into()], max_messages: 0 },
         ];
         for config in cases {
-            assert!(
-                validate_stream_create(&config).is_err(),
-                "必须拒绝: {config:?}"
-            );
+            assert!(validate_stream_create(&config).is_err(), "必须拒绝: {config:?}");
         }
     }
 

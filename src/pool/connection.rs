@@ -28,9 +28,7 @@ impl NatsPool {
     /// 配置不合法时返回 [`NatsError::Config`]。
     pub fn new(config: NatsConfig) -> NatsResult<Self> {
         config.validate()?;
-        Ok(Self {
-            inner: Arc::new(PoolInner::new(config, None)),
-        })
+        Ok(Self { inner: Arc::new(PoolInner::new(config, None)) })
     }
 
     /// 按配置异步建立连接。
@@ -113,10 +111,7 @@ impl NatsPool {
         let client = tokio::time::timeout(connect_timeout, options.connect(config.url.as_str()))
             .await
             .map_err(|_| {
-                NatsError::timeout(format!(
-                    "连接 NATS 超时（{}ms）",
-                    connect_timeout.as_millis()
-                ))
+                NatsError::timeout(format!("连接 NATS 超时（{}ms）", connect_timeout.as_millis()))
             })?
             .map_err(|error| map_connect_error(&error))?;
 
@@ -255,9 +250,7 @@ pub(super) async fn abort_and_join_subscription_tasks(
             Ok(()) => {}
             Err(error) if error.is_cancelled() => {}
             Err(error) => {
-                return Err(NatsError::connection(format!(
-                    "订阅转发任务异常退出: {error}"
-                )));
+                return Err(NatsError::connection(format!("订阅转发任务异常退出: {error}")));
             }
         }
     }
@@ -275,8 +268,7 @@ fn reconnect_delay(attempt: usize, max_delay: Duration) -> Duration {
     let base = Duration::from_millis(100).saturating_mul(factor);
     // 抖动系数 0.75 ~ 1.25（±25%）；封顶在抖动之后，保证不超过 max_delay
     let jitter_factor = 750 + u32::try_from(jitter_seed() % 501).unwrap_or(0);
-    base.mul_f64(f64::from(jitter_factor) / 1000.0)
-        .min(max_delay)
+    base.mul_f64(f64::from(jitter_factor) / 1000.0).min(max_delay)
 }
 
 /// 每次调用返回一个新的伪随机种子（时间纳秒 + 单调计数器混合，无需额外依赖）。
@@ -285,9 +277,7 @@ fn jitter_seed() -> u64 {
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            u64::try_from(elapsed.as_nanos() & u128::from(u64::MAX)).unwrap_or(0)
-        });
+        .map_or(0, |elapsed| u64::try_from(elapsed.as_nanos() & u128::from(u64::MAX)).unwrap_or(0));
     let mut state = nanos ^ counter.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     state ^= state << 13;
     state ^= state >> 7;
@@ -304,13 +294,9 @@ mod tests {
     #[tokio::test]
     async fn connect_without_nkeys_rejects_seed_without_disclosing_it() {
         let seed = "test-only-private-seed";
-        let config = NatsConfig::builder()
-            .nkey_seed(seed)
-            .build()
-            .expect("单独提供 NKey seed 是合法配置");
-        let error = NatsPool::connect(config)
-            .await
-            .expect_err("当前构建未启用 NKey 认证");
+        let config =
+            NatsConfig::builder().nkey_seed(seed).build().expect("单独提供 NKey seed 是合法配置");
+        let error = NatsPool::connect(config).await.expect_err("当前构建未启用 NKey 认证");
 
         assert!(matches!(error, NatsError::Unsupported(_)));
         assert!(error.to_string().contains("nkeys"));
@@ -344,10 +330,7 @@ mod tests {
         let max = Duration::from_secs(1);
         for attempt in 0..20 {
             let delay = reconnect_delay(attempt, max);
-            assert!(
-                delay <= max,
-                "attempt={attempt} 退避 {delay:?} 超出上限 {max:?}"
-            );
+            assert!(delay <= max, "attempt={attempt} 退避 {delay:?} 超出上限 {max:?}");
         }
     }
 }

@@ -270,9 +270,7 @@ mod cover {
 
     pub(super) fn hit(kind: &'static str, id: &'static str) {
         assert!(
-            super::E2E_MANIFEST
-                .iter()
-                .any(|(k, i)| *k == kind && *i == id),
+            super::E2E_MANIFEST.iter().any(|(k, i)| *k == kind && *i == id),
             "登记了清单外的公开条目：{kind} {id}"
         );
         log().lock().expect("覆盖登记表锁中毒").insert((kind, id));
@@ -335,11 +333,8 @@ fn phase_config_surface() {
     let cert_path = tls_dir.join("client.pem");
     let key_path = tls_dir.join("client.key");
     for f in [&ca_path, &cert_path, &key_path] {
-        std::fs::write(
-            f,
-            b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n",
-        )
-        .expect("写临时 TLS 文件");
+        std::fs::write(f, b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n")
+            .expect("写临时 TLS 文件");
     }
     let ca = ca_path.to_string_lossy().to_string();
     let cert = cert_path.to_string_lossy().to_string();
@@ -362,24 +357,16 @@ fn phase_config_surface() {
             .tls(false)
             .tls_policy(TlsPolicy::Prefer)
     };
-    let built = base()
-        .credentials("u", "p")
-        .build()
-        .expect("user/password 构造必须成功");
+    let built = base().credentials("u", "p").build().expect("user/password 构造必须成功");
     let _ = base().token("t").build().expect("token 构造必须成功");
     let _ = base()
         .nkey_seed("SUAIBDPBAUTWCWBKIO6XHQNINK5FWJW4OHLXC3HQ2KFE4PEJUA44CNHTCB")
         .build()
         .expect("nkey_seed 构造必须成功");
     // tls_ca_file / tls_client_identity：与 CA 文件前置一并真实调用。
-    let _ = base()
-        .tls_ca_file(&ca)
-        .build()
-        .expect("tls_ca_file 构造必须成功");
-    let _ = base()
-        .tls_client_identity(&cert, &key)
-        .build()
-        .expect("tls_client_identity 构造必须成功");
+    let _ = base().tls_ca_file(&ca).build().expect("tls_ca_file 构造必须成功");
+    let _ =
+        base().tls_client_identity(&cert, &key).build().expect("tls_client_identity 构造必须成功");
     let _ = std::fs::remove_dir_all(&tls_dir);
 
     hit("fn", "NatsConfigBuilder::from_config");
@@ -433,24 +420,15 @@ use natsx::{
 };
 
 fn unique_subject(use_case: &str) -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
     format!("natsx.e2e.{use_case}.{}.{}", std::process::id(), nanos)
 }
 
 fn unique_name(prefix: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!(
-        "natsx-e2e-{prefix}-{}-{counter}-{nanos}",
-        std::process::id()
-    )
+    format!("natsx-e2e-{prefix}-{}-{counter}-{nanos}", std::process::id())
 }
 
 #[tokio::test]
@@ -468,21 +446,14 @@ operation_timeout_ms = 300
     config.validate().expect("loopback 明文允许 Prefer");
 
     let started = Instant::now();
-    let error = NatsPool::connect(config.clone())
-        .await
-        .expect_err("不可达地址必须返回 Err");
-    assert!(
-        matches!(error, NatsError::Connection(_) | NatsError::Timeout(_)),
-        "{error:?}"
-    );
+    let error = NatsPool::connect(config.clone()).await.expect_err("不可达地址必须返回 Err");
+    assert!(matches!(error, NatsError::Connection(_) | NatsError::Timeout(_)), "{error:?}");
     assert!(error.is_retryable());
     assert!(started.elapsed() < Duration::from_secs(10));
 
     let pool = NatsPool::new(config).expect("new 只校验、不联网");
     assert!(!pool.is_connected());
-    pool.publish("e2e.subject", "payload")
-        .await
-        .expect_err("未连接不可发布");
+    pool.publish("e2e.subject", "payload").await.expect_err("未连接不可发布");
     pool.publish_batch("e2e.subject", [bytes::Bytes::from_static(b"x")])
         .await
         .expect_err("未连接不可批量发布");
@@ -524,16 +495,10 @@ async fn e2e_live_full_journey() {
     let config = NatsConfig::from_env().expect("必须已注入 FOUNDATIONX_NATSX_* 或兼容前缀");
     config.validate().expect("from_env 结果必须能通过 validate");
     if let Some(ca) = config.tls_ca_file.as_deref() {
-        assert!(
-            std::path::Path::new(ca).is_file(),
-            "TLS CA 文件必须存在: {ca}"
-        );
+        assert!(std::path::Path::new(ca).is_file(), "TLS CA 文件必须存在: {ca}");
     }
     let debug = format!("{config:?}");
-    assert!(
-        debug.contains("***") || !debug.contains('@'),
-        "Debug 不得含 URL userinfo"
-    );
+    assert!(debug.contains("***") || !debug.contains('@'), "Debug 不得含 URL userinfo");
 
     let pool = NatsPool::connect(config).await.expect("建连必须成功");
     assert!(pool.is_connected());
@@ -555,21 +520,15 @@ async fn e2e_live_full_journey() {
         .expect("publish_with_headers");
 
     // connect_from_env：与 from_env 合成一致的独立入口（真实凭据已在进程环境）。
-    let env_pool = NatsPool::connect_from_env()
-        .await
-        .expect("connect_from_env 必须成功");
+    let env_pool = NatsPool::connect_from_env().await.expect("connect_from_env 必须成功");
     assert!(env_pool.is_connected());
     // drain：优雅排空（在独立池上做，避免影响后续断言）。
     env_pool.drain(Duration::from_secs(5)).await.expect("drain");
     env_pool.close().await.expect("close env_pool");
 
     if health.jetstream {
-        jetstream_roundtrip(&pool)
-            .await
-            .expect("JetStream 往返必须成功");
-        jetstream_extended_roundtrip(&pool)
-            .await
-            .expect("JetStream 扩展往返必须成功");
+        jetstream_roundtrip(&pool).await.expect("JetStream 往返必须成功");
+        jetstream_extended_roundtrip(&pool).await.expect("JetStream 扩展往返必须成功");
     }
 
     pool.close().await.expect("close");
@@ -582,9 +541,7 @@ async fn core_pubsub(pool: &NatsPool) {
     let mut sub = pool.subscribe(&subject).await.expect("subscribe");
     pool.flush().await.expect("flush SUB");
     let payload = b"natsx-e2e-roundtrip".to_vec();
-    pool.publish(&subject, payload.clone())
-        .await
-        .expect("publish");
+    pool.publish(&subject, payload.clone()).await.expect("publish");
     let message = tokio::time::timeout(Duration::from_secs(5), sub.next())
         .await
         .expect("recv timeout")
@@ -592,9 +549,7 @@ async fn core_pubsub(pool: &NatsPool) {
     assert_eq!(message.subject, subject);
     assert_eq!(message.payload.as_ref(), payload.as_slice());
     let value = serde_json::json!({ "e2e": true });
-    pool.publish_json(&subject, &value)
-        .await
-        .expect("publish_json");
+    pool.publish_json(&subject, &value).await.expect("publish_json");
     let json_msg = tokio::time::timeout(Duration::from_secs(5), sub.next())
         .await
         .expect("json recv timeout")
@@ -604,17 +559,11 @@ async fn core_pubsub(pool: &NatsPool) {
 
     // 批量读写：publish_batch + next_batch（短批循环凑满）。
     let batch_subject = unique_subject("batch");
-    let mut batch_sub = pool
-        .subscribe(&batch_subject)
-        .await
-        .expect("batch subscribe");
+    let mut batch_sub = pool.subscribe(&batch_subject).await.expect("batch subscribe");
     pool.flush().await.expect("flush batch SUB");
-    let payloads: Vec<bytes::Bytes> = (0..3)
-        .map(|i| bytes::Bytes::from(format!("batch-{i}")))
-        .collect();
-    pool.publish_batch(&batch_subject, payloads.clone())
-        .await
-        .expect("publish_batch");
+    let payloads: Vec<bytes::Bytes> =
+        (0..3).map(|i| bytes::Bytes::from(format!("batch-{i}"))).collect();
+    pool.publish_batch(&batch_subject, payloads.clone()).await.expect("publish_batch");
     hit("fn", "NatsPool::publish_batch");
     hit("fn", "NatsSubscription::next_batch");
     let mut got: Vec<bytes::Bytes> = Vec::new();
@@ -633,10 +582,7 @@ async fn core_pubsub(pool: &NatsPool) {
 
     // publish_batch_messages：混合 subject + headers。
     let other_subject = unique_subject("batch-other");
-    let mut other_sub = pool
-        .subscribe(&other_subject)
-        .await
-        .expect("other subscribe");
+    let mut other_sub = pool.subscribe(&other_subject).await.expect("other subscribe");
     pool.flush().await.expect("flush other SUB");
     let mut batch_headers = async_nats::header::HeaderMap::new();
     batch_headers.insert("x-batch", "1");
@@ -659,18 +605,13 @@ async fn core_pubsub(pool: &NatsPool) {
         .expect("m2");
     assert_eq!(m2.payload.as_ref(), b"m2");
     assert_eq!(
-        m2.headers
-            .as_ref()
-            .and_then(|h| h.get("x-batch"))
-            .map(async_nats::HeaderValue::as_str),
+        m2.headers.as_ref().and_then(|h| h.get("x-batch")).map(async_nats::HeaderValue::as_str),
         Some("1")
     );
 
     // publish_batch_json：批量 JSON。
     let values = vec![serde_json::json!({"n": 1}), serde_json::json!({"n": 2})];
-    pool.publish_batch_json(&batch_subject, &values)
-        .await
-        .expect("publish_batch_json");
+    pool.publish_batch_json(&batch_subject, &values).await.expect("publish_batch_json");
     hit("fn", "NatsPool::publish_batch_json");
     for expected in &values {
         let msg = tokio::time::timeout(Duration::from_secs(5), batch_sub.next())
@@ -689,10 +630,7 @@ async fn core_request_reply(pool: &NatsPool) {
     let task = tokio::spawn(async move {
         if let Some(message) = responder.next().await {
             let reply = message.reply.expect("request 必须带 reply");
-            responder_pool
-                .publish(&reply, message.payload.clone())
-                .await
-                .expect("reply publish");
+            responder_pool.publish(&reply, message.payload.clone()).await.expect("reply publish");
         }
     });
     let response = pool
@@ -708,23 +646,16 @@ async fn jetstream_roundtrip(pool: &NatsPool) -> NatsResult<()> {
     let stream = unique_name("js");
     let subject = unique_subject("js");
     let outcome = async {
-        js.create_stream(StreamConfig::new(&stream, &subject))
-            .await?;
+        js.create_stream(StreamConfig::new(&stream, &subject)).await?;
         js.publish(&subject, b"e2e-js-1".as_slice()).await?;
         let info = js.get_stream(&stream).await?;
         assert_eq!(info.messages, 1);
 
         let worker = unique_name("c");
         let consumer = js
-            .consumer(
-                &stream,
-                JetStreamConsumerConfig::durable(&worker).filter(&subject),
-            )
+            .consumer(&stream, JetStreamConsumerConfig::durable(&worker).filter(&subject))
             .await?;
-        let delivery = consumer
-            .next_timeout(Duration::from_secs(5))
-            .await?
-            .expect("pull");
+        let delivery = consumer.next_timeout(Duration::from_secs(5)).await?.expect("pull");
         assert_eq!(delivery.payload().as_ref(), b"e2e-js-1");
         delivery.ack().await?;
         assert_eq!(consumer.pending().await?, 0);
@@ -746,10 +677,8 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
 
     let outcome = async {
         // get_or_create_stream（幂等）
-        js.get_or_create_stream(StreamConfig::new(&stream, &subject))
-            .await?;
-        js.get_or_create_stream(StreamConfig::new(&stream, &subject))
-            .await?;
+        js.get_or_create_stream(StreamConfig::new(&stream, &subject)).await?;
+        js.get_or_create_stream(StreamConfig::new(&stream, &subject)).await?;
 
         // with_operation_timeout / operation_timeout / context
         let js2 = js.clone().with_operation_timeout(Duration::from_secs(5))?;
@@ -762,11 +691,8 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
 
         // create_pull_consumer / get_pull_consumer（显式拉取消费者）
         let pull_name = unique_name("pull");
-        js2.create_pull_consumer(
-            &stream,
-            PullConsumerConfig::durable(&pull_name).filter(&subject),
-        )
-        .await?;
+        js2.create_pull_consumer(&stream, PullConsumerConfig::durable(&pull_name).filter(&subject))
+            .await?;
         let _consumer = js2.get_pull_consumer(&stream, &pull_name).await?;
 
         // 两个消息：一条 ack、一条用 nak/term/progress 覆盖 ACK 面
@@ -775,10 +701,7 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
 
         let worker = unique_name("pext");
         let consumer = js2
-            .consumer(
-                &stream,
-                JetStreamConsumerConfig::durable(&worker).filter(&subject),
-            )
+            .consumer(&stream, JetStreamConsumerConfig::durable(&worker).filter(&subject))
             .await?;
 
         // next_batch 一次取两条
@@ -803,20 +726,16 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         let second = iter.next().expect("batch 次条");
         second.nak(Some(Duration::from_millis(200))).await?;
 
-        let again = consumer
-            .next_timeout(Duration::from_secs(5))
-            .await?
-            .expect("nak 后应可重新投递");
+        let again =
+            consumer.next_timeout(Duration::from_secs(5)).await?.expect("nak 后应可重新投递");
         assert_eq!(again.payload().as_ref(), b"b");
         again.term().await?; // 终止，不再投递
 
         // publish_json
-        js2.publish_json(&subject, &serde_json::json!({"e2e": "ext"}))
-            .await?;
+        js2.publish_json(&subject, &serde_json::json!({"e2e": "ext"})).await?;
 
         // 批量发布：同 subject / 混合 messages / JSON 三种形态（ack 全等待）。
-        js2.publish_batch(&subject, [b"c".as_slice(), b"d".as_slice()])
-            .await?;
+        js2.publish_batch(&subject, [b"c".as_slice(), b"d".as_slice()]).await?;
         hit("fn", "JetStream::publish_batch");
         js2.publish_batch_messages(&[
             PublishMessage::new(subject.clone(), bytes::Bytes::from_static(b"e")),
@@ -824,14 +743,11 @@ async fn jetstream_extended_roundtrip(pool: &NatsPool) -> NatsResult<()> {
         ])
         .await?;
         hit("fn", "JetStream::publish_batch_messages");
-        js2.publish_batch_json(&subject, &[serde_json::json!({"e2e": "batch"})])
-            .await?;
+        js2.publish_batch_json(&subject, &[serde_json::json!({"e2e": "batch"})]).await?;
         hit("fn", "JetStream::publish_batch_json");
 
         // publish_with_sequence：ack 透出 stream 全局 sequence
-        let seq = js2
-            .publish_with_sequence(&subject, b"seq-probe".as_slice())
-            .await?;
+        let seq = js2.publish_with_sequence(&subject, b"seq-probe".as_slice()).await?;
         hit("fn", "JetStream::publish_with_sequence");
         assert!(seq > 0, "publish ack 应返回 stream 全局 sequence");
 

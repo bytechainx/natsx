@@ -108,11 +108,7 @@ impl PublishMessage {
     /// 构造无 headers 的发布消息。
     #[must_use]
     pub fn new(subject: impl Into<String>, payload: impl Into<Bytes>) -> Self {
-        Self {
-            subject: subject.into(),
-            payload: payload.into(),
-            headers: None,
-        }
+        Self { subject: subject.into(), payload: payload.into(), headers: None }
     }
 
     /// 附加 headers。
@@ -447,25 +443,13 @@ mod tests {
     async fn publish_rejects_invalid_subject_before_io() {
         let pool = NatsPool::new(NatsConfig::default()).expect("构造");
         // 先命中 subject 校验，错误分类为 Config 而非 Connection
-        let error = pool
-            .publish("bad subject", "x")
-            .await
-            .expect_err("非法 subject");
+        let error = pool.publish("bad subject", "x").await.expect_err("非法 subject");
         assert!(matches!(error, NatsError::Config(_)));
-        let error = pool
-            .publish("orders.*", "x")
-            .await
-            .expect_err("通配符不可发布");
+        let error = pool.publish("orders.*", "x").await.expect_err("通配符不可发布");
         assert!(matches!(error, NatsError::Config(_)));
-        let error = pool
-            .request("", "x", Duration::from_secs(1))
-            .await
-            .expect_err("空 subject");
+        let error = pool.request("", "x", Duration::from_secs(1)).await.expect_err("空 subject");
         assert!(matches!(error, NatsError::Config(_)));
-        let error = pool
-            .request("orders.get", "x", Duration::ZERO)
-            .await
-            .expect_err("零 deadline");
+        let error = pool.request("orders.get", "x", Duration::ZERO).await.expect_err("零 deadline");
         assert!(matches!(error, NatsError::Config(_)));
     }
 
@@ -488,17 +472,13 @@ mod tests {
         }
 
         // 参数合法但未连接 / 已关闭时，fail-closed 为 Connection 而非 Config。
-        let disconnected = pool
-            .queue_subscribe("orders.*", "workers")
-            .await
-            .expect_err("未连接池必须失败");
+        let disconnected =
+            pool.queue_subscribe("orders.*", "workers").await.expect_err("未连接池必须失败");
         assert!(matches!(disconnected, NatsError::Connection(_)));
 
         pool.close().await.expect("close");
-        let closed = pool
-            .queue_subscribe("orders.created", "workers")
-            .await
-            .expect_err("已关闭池必须失败");
+        let closed =
+            pool.queue_subscribe("orders.created", "workers").await.expect_err("已关闭池必须失败");
         assert!(matches!(closed, NatsError::Connection(_)));
     }
 
@@ -517,27 +497,17 @@ mod tests {
             .build()
             .expect("构造");
         let started = Instant::now();
-        let error = NatsPool::connect(config)
-            .await
-            .expect_err("端口 1 必然拒绝连接");
-        assert!(
-            error.is_retryable(),
-            "连接被拒应归类为可重试错误，实际: {error:?}"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "必须受内部截止时间约束"
-        );
+        let error = NatsPool::connect(config).await.expect_err("端口 1 必然拒绝连接");
+        assert!(error.is_retryable(), "连接被拒应归类为可重试错误，实际: {error:?}");
+        assert!(started.elapsed() < Duration::from_secs(10), "必须受内部截止时间约束");
     }
 
     #[tokio::test]
     async fn dropping_subscription_aborts_forwarder_task() {
         let (_tx, rx) = mpsc::channel(1);
         let task = tokio::spawn(std::future::pending::<()>());
-        let subscription = NatsSubscription {
-            rx,
-            task: Some(SubscriptionTask(task.abort_handle())),
-        };
+        let subscription =
+            NatsSubscription { rx, task: Some(SubscriptionTask(task.abort_handle())) };
         drop(subscription);
         let error = task.await.expect_err("订阅 drop 必须取消转发任务");
         assert!(error.is_cancelled());
@@ -602,11 +572,7 @@ mod tests {
     /// 真实服务端地址。因此调用方绝不能把 `None` 折叠成 `default()`。
     #[test]
     fn render_server_never_fabricates_address() {
-        assert_eq!(
-            render_server(None),
-            "",
-            "服务端信息缺失时必须为空串，不得编造地址"
-        );
+        assert_eq!(render_server(None), "", "服务端信息缺失时必须为空串，不得编造地址");
 
         // 锁定「伪造串」长什么样：它正是旧实现会输出的值。
         assert_eq!(render_server(Some(&ServerInfo::default())), ":0");
@@ -620,11 +586,7 @@ mod tests {
         assert_eq!(render_server(Some(&named)), "nats-1");
 
         // `server_name` 为空时回落到 `host:port`。
-        let unnamed = ServerInfo {
-            host: "10.0.0.1".into(),
-            port: 4222,
-            ..ServerInfo::default()
-        };
+        let unnamed = ServerInfo { host: "10.0.0.1".into(), port: 4222, ..ServerInfo::default() };
         assert_eq!(render_server(Some(&unnamed)), "10.0.0.1:4222");
     }
 
@@ -680,9 +642,7 @@ mod tests {
 
         // 推 3 条后一次取批：首条 recv + try_recv 排空缓冲
         for i in 0..3 {
-            tx.send(test_message(format!("p{i}").as_bytes()))
-                .await
-                .expect("send");
+            tx.send(test_message(format!("p{i}").as_bytes())).await.expect("send");
         }
         let batch = sub
             .next_batch(8, Duration::from_secs(1))
@@ -695,9 +655,7 @@ mod tests {
 
         // max_messages 上限：再推 5 条，只取 2 条
         for i in 3..8 {
-            tx.send(test_message(format!("p{i}").as_bytes()))
-                .await
-                .expect("send");
+            tx.send(test_message(format!("p{i}").as_bytes())).await.expect("send");
         }
         let capped = sub
             .next_batch(2, Duration::from_secs(1))
@@ -714,10 +672,7 @@ mod tests {
             .expect("next_batch 结果")
             .expect("缓冲未空不应报关闭");
         assert_eq!(rest.len(), 3);
-        let closed = sub
-            .next_batch(8, Duration::from_secs(1))
-            .await
-            .expect("next_batch 结果");
+        let closed = sub.next_batch(8, Duration::from_secs(1)).await.expect("next_batch 结果");
         assert!(closed.is_none(), "通道关闭且无缓冲时应返回 None");
     }
 
@@ -737,15 +692,10 @@ mod tests {
         let pool = NatsPool::new(NatsConfig::default()).expect("构造");
 
         // 空批与非法 subject 在连接检查之前即被拒绝（Config 而非 Connection）
-        let error = pool
-            .publish_batch("ok.subject", Vec::<Bytes>::new())
-            .await
-            .expect_err("空批必须报错");
+        let error =
+            pool.publish_batch("ok.subject", Vec::<Bytes>::new()).await.expect_err("空批必须报错");
         assert!(matches!(error, NatsError::Config(_)));
-        let error = pool
-            .publish_batch_messages(&[])
-            .await
-            .expect_err("空消息列表必须报错");
+        let error = pool.publish_batch_messages(&[]).await.expect_err("空消息列表必须报错");
         assert!(matches!(error, NatsError::Config(_)));
         let error = pool
             .publish_batch("bad subject", [Bytes::from_static(b"x")])
@@ -759,10 +709,7 @@ mod tests {
         assert!(matches!(error, NatsError::Config(_)));
 
         // 合法输入在未连接池上 fail-closed 为 Connection
-        assert!(pool
-            .publish_batch("ok.subject", [Bytes::from_static(b"x")])
-            .await
-            .is_err());
+        assert!(pool.publish_batch("ok.subject", [Bytes::from_static(b"x")]).await.is_err());
         assert!(pool
             .publish_batch_messages(&[PublishMessage::new("ok.subject", Bytes::from_static(b"x"),)])
             .await

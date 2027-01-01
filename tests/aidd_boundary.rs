@@ -34,10 +34,7 @@ fn toml_sensitive_fields_all_rejected_without_echo() {
         let text = format!("schema_version = 1\n{key} = \"aidd-secret-value\"\n");
         let error = NatsConfig::from_toml(&text).expect_err("敏感字段必须被拒绝");
         assert!(matches!(error, NatsError::Config(_)), "{key}: {error}");
-        assert!(
-            !error.to_string().contains("aidd-secret-value"),
-            "{key} 错误回显了凭据: {error}"
-        );
+        assert!(!error.to_string().contains("aidd-secret-value"), "{key} 错误回显了凭据: {error}");
     }
 }
 
@@ -50,21 +47,12 @@ fn url_userinfo_rejected_and_redacted() {
     assert!(config.validate().is_err(), "URL 内嵌 userinfo 必须被拒绝");
 
     let text = format!("{config:?}");
-    assert!(
-        !text.contains("aidd-embedded-user"),
-        "Debug 泄露用户名: {text}"
-    );
-    assert!(
-        !text.contains("aidd-embedded-password"),
-        "Debug 泄露密码: {text}"
-    );
+    assert!(!text.contains("aidd-embedded-user"), "Debug 泄露用户名: {text}");
+    assert!(!text.contains("aidd-embedded-password"), "Debug 泄露密码: {text}");
     assert!(text.contains("***"), "应出现脱敏占位: {text}");
 
     let message = config.validate().expect_err("重复校验仍应失败").to_string();
-    assert!(
-        !message.contains("aidd-embedded-password"),
-        "错误消息泄露密码: {message}"
-    );
+    assert!(!message.contains("aidd-embedded-password"), "错误消息泄露密码: {message}");
 }
 
 /// 边界：token 与 user/password 互斥；空白 token 视为非法而非「未设置」。
@@ -79,11 +67,7 @@ fn token_mutual_exclusion_and_empty_token() {
     assert!(matches!(error, NatsError::Config(_)), "{error}");
 
     assert!(
-        NatsConfig::builder()
-            .url("nats://127.0.0.1:4222")
-            .token("  ")
-            .build()
-            .is_err(),
+        NatsConfig::builder().url("nats://127.0.0.1:4222").token("  ").build().is_err(),
         "空白 token 必须被拒绝"
     );
 
@@ -104,10 +88,7 @@ fn non_loopback_requires_tls_policy() {
     let mut disable = NatsConfig::default();
     disable.url = "nats://aidd.example.com:4222".into();
     disable.tls_policy = Some(TlsPolicy::Disable);
-    assert!(
-        disable.validate().is_err(),
-        "非 loopback + Disable 必须失败"
-    );
+    assert!(disable.validate().is_err(), "非 loopback + Disable 必须失败");
 
     let mut prefer = NatsConfig::default();
     prefer.url = "nats://aidd.example.com:4222".into();
@@ -126,11 +107,7 @@ fn non_loopback_requires_tls_policy() {
     boolean_bypass.url = "nats://aidd.example.com:4222".into();
     boolean_bypass.tls = true;
     boolean_bypass.tls_policy = Some(TlsPolicy::Disable);
-    assert_eq!(
-        boolean_bypass.effective_tls_policy(),
-        TlsPolicy::Disable,
-        "显式策略必须优先"
-    );
+    assert_eq!(boolean_bypass.effective_tls_policy(), TlsPolicy::Disable, "显式策略必须优先");
     assert!(boolean_bypass.validate().is_err());
 }
 
@@ -172,33 +149,16 @@ fn subject_boundaries() {
 
     // 校验层不设长度上限（长度由服务端 max_payload 兜底），故超长 subject 仍被判合法。
     let long_subject = format!("orders.{}", "a".repeat(10_000));
-    assert!(
-        validate_subject(&long_subject).is_ok(),
-        "校验层不应自行发明长度上限"
-    );
+    assert!(validate_subject(&long_subject).is_ok(), "校验层不应自行发明长度上限");
 }
 
 /// 边界：stream / consumer 名禁空白、点号与通配符（与 async-nats 服务端约束对齐）。
 #[test]
 fn stream_and_consumer_name_boundaries() {
-    for invalid in [
-        "",
-        "bad.name",
-        "bad*name",
-        "bad>name",
-        "has space",
-        "\tbad",
-        "bad\n",
-    ] {
-        assert!(
-            validate_stream_name(invalid).is_err(),
-            "stream 名 {invalid:?} 必须被拒绝"
-        );
+    for invalid in ["", "bad.name", "bad*name", "bad>name", "has space", "\tbad", "bad\n"] {
+        assert!(validate_stream_name(invalid).is_err(), "stream 名 {invalid:?} 必须被拒绝");
         let error = validate_consumer_name(invalid).expect_err("consumer 名同样非法");
-        assert!(
-            error.to_string().contains("consumer 名非法"),
-            "错误消息应指明对象: {error}"
-        );
+        assert!(error.to_string().contains("consumer 名非法"), "错误消息应指明对象: {error}");
     }
     assert!(validate_stream_name("EVENTS").is_ok());
     assert!(validate_consumer_name("worker_1").is_ok());
@@ -247,10 +207,7 @@ fn toml_error_never_echoes_credential_value() {
     for text in cases {
         let error = NatsConfig::from_toml(text).expect_err("非法 TOML 必须失败");
         let message = error.to_string();
-        assert!(
-            !message.contains("aidd-secret-probe"),
-            "错误消息回显了凭据片段: {message}"
-        );
+        assert!(!message.contains("aidd-secret-probe"), "错误消息回显了凭据片段: {message}");
         assert!(
             !message.contains("2 |") && !message.contains('^'),
             "错误消息仍带源码片段: {message}"
@@ -258,9 +215,7 @@ fn toml_error_never_echoes_credential_value() {
     }
 
     // 定位信息必须保留（否则等于牺牲可诊断性换安全）。
-    let message = NatsConfig::from_toml(cases[0])
-        .expect_err("非法 TOML 必须失败")
-        .to_string();
+    let message = NatsConfig::from_toml(cases[0]).expect_err("非法 TOML 必须失败").to_string();
     assert!(message.contains("第 2 行"), "应保留行号定位信息: {message}");
 }
 
@@ -270,21 +225,12 @@ async fn disconnected_pool_fails_closed_without_panic() {
     let pool = NatsPool::new(NatsConfig::default()).expect("构造");
     assert!(!pool.is_connected());
 
-    assert!(matches!(
-        pool.publish("orders.created", "x").await,
-        Err(NatsError::Connection(_))
-    ));
+    assert!(matches!(pool.publish("orders.created", "x").await, Err(NatsError::Connection(_))));
     assert!(pool.subscribe("orders.created").await.is_err());
     assert!(pool.ping().await.is_err());
     assert!(pool.flush().await.is_err());
-    assert!(pool
-        .request("orders.get", "x", Duration::from_secs(1))
-        .await
-        .is_err());
-    assert!(pool
-        .publish_json("orders.created", &serde_json::json!({"k": 1}))
-        .await
-        .is_err());
+    assert!(pool.request("orders.get", "x", Duration::from_secs(1)).await.is_err());
+    assert!(pool.publish_json("orders.created", &serde_json::json!({"k": 1})).await.is_err());
 
     // 健康面不 panic、给出结构化 false。
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
