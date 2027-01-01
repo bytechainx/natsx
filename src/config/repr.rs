@@ -100,9 +100,7 @@ impl<'de> Deserialize<'de> for NatsConfig {
     where
         D: serde::Deserializer<'de>,
     {
-        NatsConfigRepr::deserialize(deserializer)?
-            .into_config()
-            .map_err(serde::de::Error::custom)
+        NatsConfigRepr::deserialize(deserializer)?.into_config().map_err(serde::de::Error::custom)
     }
 }
 

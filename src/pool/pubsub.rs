@@ -38,8 +38,7 @@ impl NatsPool {
         headers: async_nats::HeaderMap,
         payload: impl Into<Bytes>,
     ) -> NatsResult<()> {
-        self.publish_inner(subject, payload.into(), Some(headers))
-            .await
+        self.publish_inner(subject, payload.into(), Some(headers)).await
     }
 
     /// 以 JSON 序列化后发布消息。
@@ -72,10 +71,8 @@ impl NatsPool {
         subject: &str,
         payloads: impl IntoIterator<Item = impl Into<Bytes>>,
     ) -> NatsResult<()> {
-        let messages: Vec<PublishMessage> = payloads
-            .into_iter()
-            .map(|payload| PublishMessage::new(subject, payload))
-            .collect();
+        let messages: Vec<PublishMessage> =
+            payloads.into_iter().map(|payload| PublishMessage::new(subject, payload)).collect();
         self.publish_batch_messages(&messages).await
     }
 
@@ -91,9 +88,7 @@ impl NatsPool {
     /// 超时、驱动返回错误时返回错误。
     pub async fn publish_batch_messages(&self, messages: &[PublishMessage]) -> NatsResult<()> {
         if messages.is_empty() {
-            return Err(NatsError::config(
-                "publish_batch_messages: 消息列表不能为空",
-            ));
+            return Err(NatsError::config("publish_batch_messages: 消息列表不能为空"));
         }
         for message in messages {
             validate_publish_subject(&message.subject)?;
@@ -113,11 +108,7 @@ impl NatsPool {
                             )
                             .await
                     }
-                    None => {
-                        client
-                            .publish(message.subject.clone(), message.payload.clone())
-                            .await
-                    }
+                    None => client.publish(message.subject.clone(), message.payload.clone()).await,
                 }
             };
             if let Err(error) = tokio::time::timeout(timeout, publish).await.map_err(|_| {
@@ -128,21 +119,15 @@ impl NatsPool {
             }
         }
 
-        if let Err(error) = tokio::time::timeout(timeout, client.flush())
-            .await
-            .map_err(|_| {
-                NatsError::timeout(format!("publish flush 超时（{}ms）", timeout.as_millis()))
-            })?
-        {
+        if let Err(error) = tokio::time::timeout(timeout, client.flush()).await.map_err(|_| {
+            NatsError::timeout(format!("publish flush 超时（{}ms）", timeout.as_millis()))
+        })? {
             self.inner.publish_failed.fetch_add(1, Ordering::Relaxed);
-            return Err(NatsError::connection(format!(
-                "publish 后 flush 失败: {error}"
-            )));
+            return Err(NatsError::connection(format!("publish 后 flush 失败: {error}")));
         }
-        self.inner.published.fetch_add(
-            u64::try_from(messages.len()).unwrap_or(u64::MAX),
-            Ordering::Relaxed,
-        );
+        self.inner
+            .published
+            .fetch_add(u64::try_from(messages.len()).unwrap_or(u64::MAX), Ordering::Relaxed);
         Ok(())
     }
 
@@ -180,9 +165,7 @@ impl NatsPool {
         let publish = async {
             match headers {
                 Some(headers) => {
-                    client
-                        .publish_with_headers(subject.to_string(), headers, payload)
-                        .await
+                    client.publish_with_headers(subject.to_string(), headers, payload).await
                 }
                 None => client.publish(subject.to_string(), payload).await,
             }
@@ -195,16 +178,11 @@ impl NatsPool {
             return Err(map_publish_error(&error));
         }
 
-        if let Err(error) = tokio::time::timeout(timeout, client.flush())
-            .await
-            .map_err(|_| {
-                NatsError::timeout(format!("publish flush 超时（{}ms）", timeout.as_millis()))
-            })?
-        {
+        if let Err(error) = tokio::time::timeout(timeout, client.flush()).await.map_err(|_| {
+            NatsError::timeout(format!("publish flush 超时（{}ms）", timeout.as_millis()))
+        })? {
             self.inner.publish_failed.fetch_add(1, Ordering::Relaxed);
-            return Err(NatsError::connection(format!(
-                "publish 后 flush 失败: {error}"
-            )));
+            return Err(NatsError::connection(format!("publish 后 flush 失败: {error}")));
         }
         self.inner.published.fetch_add(1, Ordering::Relaxed);
         Ok(())
@@ -296,10 +274,7 @@ impl NatsPool {
 
         let abort_handle = task.abort_handle();
         self.register_task(task)?;
-        Ok(NatsSubscription {
-            rx,
-            task: Some(SubscriptionTask(abort_handle)),
-        })
+        Ok(NatsSubscription { rx, task: Some(SubscriptionTask(abort_handle)) })
     }
 
     /// 发送 Core NATS request 并等待至多一条 reply（请求-应答模式）。
@@ -318,13 +293,13 @@ impl NatsPool {
             return Err(NatsError::config("request deadline 必须大于零"));
         }
         let client = self.ready_client()?.clone();
-        let response = tokio::time::timeout(
-            deadline,
-            client.request(subject.to_string(), payload.into()),
-        )
-        .await
-        .map_err(|_| NatsError::timeout(format!("request 超时（{}ms）", deadline.as_millis())))?
-        .map_err(|error| map_request_error(&error))?;
+        let response =
+            tokio::time::timeout(deadline, client.request(subject.to_string(), payload.into()))
+                .await
+                .map_err(|_| {
+                    NatsError::timeout(format!("request 超时（{}ms）", deadline.as_millis()))
+                })?
+                .map_err(|error| map_request_error(&error))?;
         Ok(NatsMessage {
             subject: response.subject.to_string(),
             payload: response.payload,

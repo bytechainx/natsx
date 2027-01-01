@@ -138,10 +138,8 @@ fn tls_policy_is_derived_from_host() {
     assert_eq!(loopback_disable.effective_tls_policy(), TlsPolicy::Disable);
 
     // 非 loopback：自动 Require
-    let remote = NatsConfig::builder()
-        .url("nats://broker.example.com:4222")
-        .build()
-        .expect("远程配置");
+    let remote =
+        NatsConfig::builder().url("nats://broker.example.com:4222").build().expect("远程配置");
     assert!(!url_is_loopback(&remote.url));
     assert_eq!(remote.effective_tls_policy(), TlsPolicy::Require);
     assert!(remote.effective_tls_policy().require_tls());
@@ -155,10 +153,7 @@ fn tls_policy_is_derived_from_host() {
             .tls_policy(policy)
             .build()
             .expect_err("远程明文必须被拒绝");
-        assert!(
-            error.to_string().contains("require"),
-            "错误信息应说明必须 require: {error}"
-        );
+        assert!(error.to_string().contains("require"), "错误信息应说明必须 require: {error}");
     }
 
     // 遗留布尔开关 tls = true 等价 Require，并让远程地址合法
@@ -183,10 +178,7 @@ fn validate_rejects_invalid_inputs() {
     // URL 为空
     assert!(NatsConfig::builder().url("   ").build().is_err());
     // URL 内嵌凭据
-    assert!(NatsConfig::builder()
-        .url("nats://user:secret@127.0.0.1:4222")
-        .build()
-        .is_err());
+    assert!(NatsConfig::builder().url("nats://user:secret@127.0.0.1:4222").build().is_err());
     // 只给 user 不给 password
     assert!(NatsConfig::builder()
         .url("nats://127.0.0.1:4222")
@@ -194,29 +186,14 @@ fn validate_rejects_invalid_inputs() {
         .build()
         .is_err());
     // 零超时 / 零容量 / 零重连次数
-    assert!(NatsConfig::builder()
-        .connect_timeout(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(NatsConfig::builder()
-        .operation_timeout(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(NatsConfig::builder()
-        .reconnect_max_delay(Duration::ZERO)
-        .build()
-        .is_err());
-    assert!(NatsConfig::builder()
-        .subscription_capacity(0)
-        .build()
-        .is_err());
+    assert!(NatsConfig::builder().connect_timeout(Duration::ZERO).build().is_err());
+    assert!(NatsConfig::builder().operation_timeout(Duration::ZERO).build().is_err());
+    assert!(NatsConfig::builder().reconnect_max_delay(Duration::ZERO).build().is_err());
+    assert!(NatsConfig::builder().subscription_capacity(0).build().is_err());
     assert!(NatsConfig::builder().client_capacity(0).build().is_err());
     assert!(NatsConfig::builder().max_reconnects(0).build().is_err());
     // TLS 材料路径不存在
-    assert!(NatsConfig::builder()
-        .tls_ca_file("/nonexistent/ca.pem")
-        .build()
-        .is_err());
+    assert!(NatsConfig::builder().tls_ca_file("/nonexistent/ca.pem").build().is_err());
     assert!(NatsConfig::builder()
         .tls_client_identity("/nonexistent/cert.pem", "/nonexistent/key.pem")
         .build()
@@ -235,16 +212,8 @@ fn validate_rejects_invalid_inputs() {
         .build()
         .is_err());
     // token / NKey seed 单独使用合法
-    assert!(NatsConfig::builder()
-        .url("nats://127.0.0.1:4222")
-        .token("token")
-        .build()
-        .is_ok());
-    assert!(NatsConfig::builder()
-        .url("nats://127.0.0.1:4222")
-        .nkey_seed("SUACB")
-        .build()
-        .is_ok());
+    assert!(NatsConfig::builder().url("nats://127.0.0.1:4222").token("token").build().is_ok());
+    assert!(NatsConfig::builder().url("nats://127.0.0.1:4222").nkey_seed("SUACB").build().is_ok());
 }
 
 #[test]
@@ -257,18 +226,12 @@ fn debug_output_redacts_secrets() {
         .expect("user/password 配置");
     let debug = format!("{credentialed:?}");
     assert!(debug.contains("***"), "Debug 必须包含脱敏占位符: {debug}");
-    assert!(
-        !debug.contains("super-secret-pass"),
-        "Debug 泄露了 password"
-    );
+    assert!(!debug.contains("super-secret-pass"), "Debug 泄露了 password");
     assert!(debug.contains("writer"), "非敏感字段应保留");
     assert!(debug.contains("NatsConfig"));
     // 访问器仍可编程读取
     assert_eq!(credentialed.password(), Some("super-secret-pass"));
-    assert_eq!(
-        credentialed.user_password(),
-        Some(("app-user", "super-secret-pass"))
-    );
+    assert_eq!(credentialed.user_password(), Some(("app-user", "super-secret-pass")));
 
     let tokenized = NatsConfig::builder()
         .url("nats://127.0.0.1:4222")
@@ -276,10 +239,7 @@ fn debug_output_redacts_secrets() {
         .build()
         .expect("token 配置");
     let debug = format!("{tokenized:?}");
-    assert!(
-        !debug.contains("super-secret-token"),
-        "Debug 泄露了 token: {debug}"
-    );
+    assert!(!debug.contains("super-secret-token"), "Debug 泄露了 token: {debug}");
     assert_eq!(tokenized.token(), Some("super-secret-token"));
 
     let seeded = NatsConfig::builder()
@@ -288,10 +248,7 @@ fn debug_output_redacts_secrets() {
         .build()
         .expect("nkey 配置");
     let debug = format!("{seeded:?}");
-    assert!(
-        !debug.contains("SUACBSEEDMATERIAL"),
-        "Debug 泄露了 NKey seed: {debug}"
-    );
+    assert!(!debug.contains("SUACBSEEDMATERIAL"), "Debug 泄露了 NKey seed: {debug}");
     assert_eq!(seeded.nkey_seed(), Some("SUACBSEEDMATERIAL"));
 
     // URL 内嵌 userinfo 同样脱敏（该配置本身非法，但 Debug 不依赖合法性）
@@ -299,14 +256,8 @@ fn debug_output_redacts_secrets() {
         toml::from_str("url = \"nats://embedded-user:embedded-secret@127.0.0.1:4222\"")
             .expect("反序列化");
     let debug = format!("{embedded:?}");
-    assert!(
-        !debug.contains("embedded-secret"),
-        "Debug 泄露了 URL 内嵌密码: {debug}"
-    );
-    assert!(
-        !debug.contains("embedded-user"),
-        "Debug 泄露了 URL 内嵌用户名: {debug}"
-    );
+    assert!(!debug.contains("embedded-secret"), "Debug 泄露了 URL 内嵌密码: {debug}");
+    assert!(!debug.contains("embedded-user"), "Debug 泄露了 URL 内嵌用户名: {debug}");
     assert!(embedded.validate().is_err(), "内嵌 userinfo 的配置必须非法");
 }
 
@@ -340,12 +291,7 @@ ignore_discovered_servers = true
     config.validate().expect("TOML 配置有效");
 
     // 敏感字段禁止落盘
-    for secret in [
-        "password = \"x\"",
-        "token = \"x\"",
-        "nkey_seed = \"x\"",
-        "jwt = \"x\"",
-    ] {
+    for secret in ["password = \"x\"", "token = \"x\"", "nkey_seed = \"x\"", "jwt = \"x\""] {
         let text = format!("schema_version = 1\n{secret}\n");
         assert!(NatsConfig::from_toml(&text).is_err(), "{secret} 必须被拒绝");
     }
@@ -380,15 +326,9 @@ fn from_env_reads_values_and_prefers_canonical_prefix() {
 
     // 规范前缀优先于兼容前缀
     scope.set("FOUNDATIONX_NATS_URL", "nats://127.0.0.1:14301");
-    assert_eq!(
-        NatsConfig::from_env().expect("from_env").url,
-        "nats://127.0.0.1:14300"
-    );
+    assert_eq!(NatsConfig::from_env().expect("from_env").url, "nats://127.0.0.1:14300");
     scope.unset(ENV_URL);
-    assert_eq!(
-        NatsConfig::from_env().expect("from_env legacy").url,
-        "nats://127.0.0.1:14301"
-    );
+    assert_eq!(NatsConfig::from_env().expect("from_env legacy").url, "nats://127.0.0.1:14301");
     scope.unset("FOUNDATIONX_NATS_URL");
 
     // 认证 token 也可经环境注入，且不泄露到 Debug（token 与 user/password 互斥）
@@ -405,14 +345,8 @@ fn from_env_handles_servers_list_and_invalid_values() {
     let _guard = env_guard();
     let mut scope = EnvScope::new();
 
-    scope.set(
-        ENV_SERVERS,
-        "nats://127.0.0.1:14310, nats://127.0.0.1:14311",
-    );
-    assert_eq!(
-        NatsConfig::from_env().expect("from_env servers").url,
-        "nats://127.0.0.1:14310"
-    );
+    scope.set(ENV_SERVERS, "nats://127.0.0.1:14310, nats://127.0.0.1:14311");
+    assert_eq!(NatsConfig::from_env().expect("from_env servers").url, "nats://127.0.0.1:14310");
     scope.unset(ENV_SERVERS);
 
     scope.set(ENV_TLS_POLICY, "not-a-policy");

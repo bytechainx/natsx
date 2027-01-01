@@ -31,9 +31,7 @@ impl NatsConfig {
         let parsed = url::Url::parse(self.url.trim())
             .map_err(|error| NatsError::config(format!("URL 非法: {error}")))?;
         if !parsed.username().is_empty() || parsed.password().is_some() {
-            return Err(NatsError::config(
-                "URL 禁止内嵌 userinfo；请使用独立 user/password 字段",
-            ));
+            return Err(NatsError::config("URL 禁止内嵌 userinfo；请使用独立 user/password 字段"));
         }
 
         match (&self.user, &self.password) {
@@ -43,30 +41,18 @@ impl NatsConfig {
                 return Err(NatsError::config("user/password 必须同时提供或同时缺省"));
             }
         }
-        if self
-            .token
-            .as_ref()
-            .is_some_and(|token| token.trim().is_empty())
-        {
+        if self.token.as_ref().is_some_and(|token| token.trim().is_empty()) {
             return Err(NatsError::config("token 不能为空字符串"));
         }
         let has_user_password = self.user.is_some() || self.password.is_some();
         if self.token.is_some() && (has_user_password || self.nkey_seed.is_some()) {
-            return Err(NatsError::config(
-                "token 与 user/password、NKey seed 互斥，只能二选一",
-            ));
+            return Err(NatsError::config("token 与 user/password、NKey seed 互斥，只能二选一"));
         }
-        if self
-            .nkey_seed
-            .as_ref()
-            .is_some_and(|seed| seed.trim().is_empty())
-        {
+        if self.nkey_seed.as_ref().is_some_and(|seed| seed.trim().is_empty()) {
             return Err(NatsError::config("NKey seed 不能为空字符串"));
         }
         if self.nkey_seed.is_some() && has_user_password {
-            return Err(NatsError::config(
-                "NKey seed 与 user/password 互斥，只能二选一",
-            ));
+            return Err(NatsError::config("NKey seed 与 user/password 互斥，只能二选一"));
         }
 
         let policy = self.effective_tls_policy();
@@ -80,14 +66,9 @@ impl NatsConfig {
             || self.operation_timeout.is_zero()
             || self.reconnect_max_delay.is_zero()
         {
-            return Err(NatsError::config(
-                "connect/operation/reconnect 超时必须大于零",
-            ));
+            return Err(NatsError::config("connect/operation/reconnect 超时必须大于零"));
         }
-        if self
-            .slow_consumer_timeout
-            .is_some_and(|timeout| timeout.is_zero())
-        {
+        if self.slow_consumer_timeout.is_some_and(|timeout| timeout.is_zero()) {
             return Err(NatsError::config("slow_consumer_timeout 必须大于零"));
         }
         if self.subscription_capacity == 0 || self.client_capacity == 0 {

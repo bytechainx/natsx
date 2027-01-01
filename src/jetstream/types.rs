@@ -42,11 +42,7 @@ impl StreamConfig {
     /// 单 subject stream（默认保留 `10_000` 条消息）。
     #[must_use]
     pub fn new(name: impl Into<String>, subject: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            subjects: vec![subject.into()],
-            max_messages: 10_000,
-        }
+        Self { name: name.into(), subjects: vec![subject.into()], max_messages: 10_000 }
     }
 
     /// 多 subject stream。
@@ -77,10 +73,7 @@ impl PullConsumerConfig {
     /// 仅 durable 名。
     #[must_use]
     pub fn durable(name: impl Into<String>) -> Self {
-        Self {
-            durable_name: name.into(),
-            filter_subject: None,
-        }
+        Self { durable_name: name.into(), filter_subject: None }
     }
 
     /// 附加 filter subject。
@@ -125,10 +118,7 @@ impl JetStreamConsumerConfig {
     /// 创建 ephemeral（非持久）consumer 配置。
     #[must_use]
     pub fn ephemeral() -> Self {
-        Self {
-            durable_name: None,
-            ..Self::durable("")
-        }
+        Self { durable_name: None, ..Self::durable("") }
     }
 
     /// 附加 filter subject。

@@ -52,10 +52,7 @@ fn assert_positioning() {
     assert_type::<natsx::JetStream>();
 
     // 能力缺失以 Unsupported 表达。
-    assert!(matches!(
-        NatsError::unsupported("K/V 高层封装不在范围内"),
-        NatsError::Unsupported(_)
-    ));
+    assert!(matches!(NatsError::unsupported("K/V 高层封装不在范围内"), NatsError::Unsupported(_)));
 }
 
 /// S-2：配置治理——schema 版本、统一 env 前缀、TOML 扁平字段、敏感字段禁入、
@@ -116,14 +113,8 @@ fn assert_config_governance() {
         .expect("回环凭据合法");
     with_secrets.url = "nats://embedded-user:embedded-password@127.0.0.1:4222".into();
     let text = format!("{with_secrets:?}");
-    assert!(
-        !text.contains("sdd-password-value"),
-        "Debug 泄露密码: {text}"
-    );
-    assert!(
-        !text.contains("embedded-user"),
-        "Debug 泄露 userinfo: {text}"
-    );
+    assert!(!text.contains("sdd-password-value"), "Debug 泄露密码: {text}");
+    assert!(!text.contains("embedded-user"), "Debug 泄露 userinfo: {text}");
     assert!(text.contains("***"), "应出现脱敏占位: {text}");
 
     // 有界队列与必备超时都是可配置项，且非法值 fail-fast。
@@ -139,24 +130,14 @@ fn assert_config_governance() {
 fn assert_tls_policy_fail_closed() {
     assert_eq!(TlsPolicy::default(), TlsPolicy::Prefer);
     assert!(url_is_loopback(DEFAULT_URL));
-    assert_eq!(
-        NatsConfig::default().effective_tls_policy(),
-        TlsPolicy::Prefer
-    );
+    assert_eq!(NatsConfig::default().effective_tls_policy(), TlsPolicy::Prefer);
 
     let mut remote = NatsConfig::default();
     remote.url = "nats://nats.example.com:4222".into();
-    assert_eq!(
-        remote.effective_tls_policy(),
-        TlsPolicy::Require,
-        "非 loopback 默认必须 Require"
-    );
+    assert_eq!(remote.effective_tls_policy(), TlsPolicy::Require, "非 loopback 默认必须 Require");
 
     remote.tls_policy = Some(TlsPolicy::Disable);
-    assert!(
-        remote.validate().is_err(),
-        "非 loopback + disable 必须 fail-closed"
-    );
+    assert!(remote.validate().is_err(), "非 loopback + disable 必须 fail-closed");
 
     // 显式策略优先于 tls 布尔开关。
     let mut explicit = NatsConfig::default();
@@ -204,19 +185,13 @@ async fn assert_connection_and_consumption() {
     assert!(pool.subscribe("orders.created").await.is_err());
     assert!(pool.ping().await.is_err());
     assert!(pool.flush().await.is_err());
-    assert!(pool
-        .request("orders.get", "x", Duration::from_secs(1))
-        .await
-        .is_err());
+    assert!(pool.request("orders.get", "x", Duration::from_secs(1)).await.is_err());
 
     // close 立即关闭；drain 拒绝零 deadline、接受正 deadline。
     pool.close().await.expect("未连接池 close 成功");
     assert!(pool.stats().closed, "close 后必须标记 closed");
     assert!(pool.publish("orders.created", "x").await.is_err());
-    assert!(
-        pool.drain(Duration::ZERO).await.is_err(),
-        "零 deadline 必须被拒绝"
-    );
+    assert!(pool.drain(Duration::ZERO).await.is_err(), "零 deadline 必须被拒绝");
     assert!(pool.drain(Duration::from_millis(50)).await.is_ok());
 
     // subject / stream / consumer 名称校验在协议层之前生效。
@@ -229,10 +204,7 @@ async fn assert_connection_and_consumption() {
         natsx::PublishMessage::new("orders.created", "valid"),
         natsx::PublishMessage::new("orders.>", "invalid"),
     ];
-    assert!(matches!(
-        pool.publish_batch_messages(&batch).await,
-        Err(NatsError::Config(_))
-    ));
+    assert!(matches!(pool.publish_batch_messages(&batch).await, Err(NatsError::Config(_))));
     assert!(matches!(
         pool.publish_batch_json::<u8>("orders.created", &[]).await,
         Err(NatsError::Config(_))

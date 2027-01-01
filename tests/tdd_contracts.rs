@@ -99,9 +99,7 @@ impl Drop for EnvGuard {
 /// 入口 `NatsConfig::from_env`：规范前缀优先于兼容前缀，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_prefers_canonical_prefix() {
-    let _lock = ENV_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let _env = EnvGuard::clear();
     let legacy_url = format!("{ENV_LEGACY_PREFIX}URL");
     let legacy_user = format!("{ENV_LEGACY_PREFIX}USER");
@@ -115,15 +113,8 @@ fn from_env_prefers_canonical_prefix() {
     let preferred = NatsConfig::from_env().expect("合法环境变量");
     assert_eq!(preferred.url, "nats://127.0.0.1:4224", "规范前缀必须优先");
     assert_eq!(preferred.user.as_deref(), Some("canonical-user"));
-    assert_eq!(
-        preferred.password(),
-        Some("legacy-secret"),
-        "兼容前缀仍生效"
-    );
-    assert!(
-        !format!("{preferred:?}").contains("legacy-secret"),
-        "密码不得出现在 Debug 输出"
-    );
+    assert_eq!(preferred.password(), Some("legacy-secret"), "兼容前缀仍生效");
+    assert!(!format!("{preferred:?}").contains("legacy-secret"), "密码不得出现在 Debug 输出");
 
     std::env::remove_var(ENV_URL);
     std::env::remove_var(ENV_USER);
@@ -146,10 +137,7 @@ fn from_toml_parses_and_rejects_secrets() {
         let text = format!("schema_version = 1\n{key} = \"tdd-secret-value\"\n");
         let error = NatsConfig::from_toml(&text).expect_err("敏感字段必须被拒绝");
         assert!(matches!(error, NatsError::Config(_)), "{key}: {error}");
-        assert!(
-            !error.to_string().contains("tdd-secret-value"),
-            "{key} 错误回显了凭据"
-        );
+        assert!(!error.to_string().contains("tdd-secret-value"), "{key} 错误回显了凭据");
     }
 
     assert!(
@@ -178,10 +166,7 @@ fn validate_fail_closed_matrix() {
     // 只给 user 不给 password：必须成对。
     let mut half_credentials = NatsConfig::default();
     half_credentials.user = Some("only-user".into());
-    assert!(
-        half_credentials.validate().is_err(),
-        "user/password 必须成对"
-    );
+    assert!(half_credentials.validate().is_err(), "user/password 必须成对");
 
     // token 与 user/password 互斥（只能经 builder 注入 token）。
     let error = NatsConfig::builder()
@@ -194,11 +179,7 @@ fn validate_fail_closed_matrix() {
 
     // 空 token 字符串同样必须被拒绝。
     assert!(
-        NatsConfig::builder()
-            .url("nats://127.0.0.1:4222")
-            .token("   ")
-            .build()
-            .is_err(),
+        NatsConfig::builder().url("nats://127.0.0.1:4222").token("   ").build().is_err(),
         "空白 token 必须被拒绝"
     );
 
@@ -212,10 +193,7 @@ fn validate_fail_closed_matrix() {
 
     let mut zero_reconnects = NatsConfig::default();
     zero_reconnects.max_reconnects = 0;
-    assert!(
-        zero_reconnects.validate().is_err(),
-        "max_reconnects 必须为有限正数"
-    );
+    assert!(zero_reconnects.validate().is_err(), "max_reconnects 必须为有限正数");
 }
 
 /// 入口 `NatsPool::connect`：拒绝连接在内部截止时间内失败，且归类可重试。
@@ -240,16 +218,11 @@ async fn connect_refused_is_retryable_and_bounded() {
 async fn publish_validates_subject_and_connection() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
 
-    let error = pool
-        .publish("orders.*", "payload")
-        .await
-        .expect_err("发布 subject 不允许通配符");
+    let error = pool.publish("orders.*", "payload").await.expect_err("发布 subject 不允许通配符");
     assert!(matches!(error, NatsError::Config(_)), "{error}");
 
-    let error = pool
-        .publish("orders.created", "payload")
-        .await
-        .expect_err("未连接的池不得发布成功");
+    let error =
+        pool.publish("orders.created", "payload").await.expect_err("未连接的池不得发布成功");
     assert!(matches!(error, NatsError::Connection(_)), "{error}");
 }
 
@@ -258,16 +231,10 @@ async fn publish_validates_subject_and_connection() {
 async fn subscribe_validates_subject_and_connection() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
 
-    let error = pool
-        .subscribe("has space")
-        .await
-        .expect_err("含空白的 subject 必须被拒绝");
+    let error = pool.subscribe("has space").await.expect_err("含空白的 subject 必须被拒绝");
     assert!(matches!(error, NatsError::Config(_)), "{error}");
 
-    let error = pool
-        .subscribe("orders.*")
-        .await
-        .expect_err("订阅通配符合法但未连接必须失败");
+    let error = pool.subscribe("orders.*").await.expect_err("订阅通配符合法但未连接必须失败");
     assert!(matches!(error, NatsError::Connection(_)), "{error}");
 }
 
@@ -276,10 +243,8 @@ async fn subscribe_validates_subject_and_connection() {
 async fn request_validates_deadline_and_connection() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
 
-    let error = pool
-        .request("orders.get", "x", Duration::ZERO)
-        .await
-        .expect_err("零 deadline 必须被拒绝");
+    let error =
+        pool.request("orders.get", "x", Duration::ZERO).await.expect_err("零 deadline 必须被拒绝");
     assert!(matches!(error, NatsError::Config(_)), "{error}");
 
     let error = pool
@@ -303,22 +268,14 @@ async fn health_check_is_structured_when_disconnected() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
     let health = pool.health_check().await.expect("健康检查恒为 Ok");
     assert!(!health.connected, "未连接不得标记 connected");
-    assert_eq!(
-        health.rtt_ms.to_bits(),
-        0.0_f64.to_bits(),
-        "未连接时不得伪报 RTT"
-    );
+    assert_eq!(health.rtt_ms.to_bits(), 0.0_f64.to_bits(), "未连接时不得伪报 RTT");
     assert!(
         health.server.is_empty(),
         "服务端信息不可用时必须为空串，不得编造地址: {:?}",
         health.server
     );
     assert!(!health.jetstream, "服务端信息未知时不得声称支持 JetStream");
-    assert!(
-        health.detail.contains("尚未连接"),
-        "detail 应说明未连接: {}",
-        health.detail
-    );
+    assert!(health.detail.contains("尚未连接"), "detail 应说明未连接: {}", health.detail);
 }
 
 /// 入口 `NatsError::is_retryable`：仅 Connection / Timeout / Io 可重试，其余一律不可。
@@ -345,8 +302,7 @@ fn is_retryable_classification_is_conservative() {
 async fn core_batch_rejects_invalid_inputs() {
     let pool = NatsPool::new(NatsConfig::default()).expect("默认配置合法");
     assert!(matches!(
-        pool.publish_batch("orders.created", Vec::<&str>::new())
-            .await,
+        pool.publish_batch("orders.created", Vec::<&str>::new()).await,
         Err(NatsError::Config(_))
     ));
     assert!(matches!(

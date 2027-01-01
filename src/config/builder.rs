@@ -24,9 +24,7 @@ impl NatsConfigBuilder {
     /// 以 [`NatsConfig::default`] 为基线创建 Builder。
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            config: NatsConfig::default(),
-        }
+        Self { config: NatsConfig::default() }
     }
 
     /// 以已有配置为基线创建 Builder。

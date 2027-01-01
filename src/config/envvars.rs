@@ -97,10 +97,7 @@ impl NatsConfig {
 
 /// 读取环境变量：规范前缀优先，其次兼容前缀；空白值视为未设置。
 fn lookup_env(suffix: &str) -> Option<(String, String)> {
-    for key in [
-        format!("{ENV_PREFIX}{suffix}"),
-        format!("{ENV_LEGACY_PREFIX}{suffix}"),
-    ] {
+    for key in [format!("{ENV_PREFIX}{suffix}"), format!("{ENV_LEGACY_PREFIX}{suffix}")] {
         if let Ok(value) = std::env::var(&key) {
             if !value.trim().is_empty() {
                 return Some((key, value));
